@@ -1,0 +1,67 @@
+// Run with: npm test
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseCourses } from '../../scraper/concordiaHttp.mjs';
+import { isOwner } from '../../src/lib/isOwner.mjs';
+import { applyValues, daysSince, dueSearches, summarise, toChange } from '../../src/lib/seatTracking.mjs';
+import { compareOfficial, readOfficial } from './official.mjs';
+
+const MINUTE = 60 * 1000;
+const heading = (code) => `<a aria-label="${code} - Some Title">${code}</a>`;
+const row = (i, nbr) => `<div id="win0divDERIVED_CLSRCH_SSR_STATUS_LONG$${i}"><span data-gh-replace="OPEN_ICN"></span></div>
+<a id="MTG_CLASSNAME$${i}" href="#">A-LEC</a><a id="MTG_CLASS_NBR$${i}" href="#">${nbr}</a>`;
+
+test('files each section under its own course', () => {
+    const courses = parseCourses(heading('COMP 232') + row(0, 1450) + row(1, 1452) + heading('COMP 6481') + row(2, 9001));
+    assert.deepEqual(Object.entries(courses).map(([n, s]) => [n, s.map((x) => x.classNbr)]), [['232', ['1450', '1452']], ['6481', ['9001']]]);
+    assert.throws(() => parseCourses(row(0, 1) + heading('COMP 232') + row(1, 2)), /Only 1 of 2/);
+    assert.deepEqual(parseCourses('The search returns no results'), {});
+});
+
+test('checks each subject about every 3 hours, and empty ones daily', () => {
+    const now = Date.now();
+    const ago = (minutes) => now - minutes * MINUTE;
+    const due = (searches) => dueSearches(['ACCO UGRD', 'COMP UGRD'], searches, now);
+    assert.deepEqual(due({}), ['ACCO UGRD', 'COMP UGRD']);
+    assert.deepEqual(due({ 'ACCO UGRD': { at: ago(60), classes: 5 }, 'COMP UGRD': { at: ago(200), classes: 5 } }), ['COMP UGRD']);
+    assert.deepEqual(due({ 'ACCO UGRD': { at: ago(200), classes: 0 }, 'COMP UGRD': { failedAt: ago(5) } }), []);
+    assert.deepEqual(due({ 'ACCO UGRD': { at: ago(1), classes: 5 }, 'COMP UGRD': { split: true }, 'COMP UGRD 200': { at: ago(1), classes: 5 } }), ['COMP UGRD 300', 'COMP UGRD 400']);
+});
+
+test('the first sighting is a baseline, later differences are changes', () => {
+    const sections = {};
+    assert.deepEqual(applyValues(sections, 'A', { name: 'X', cap: '60' }), []);
+    assert.deepEqual(applyValues(sections, 'A', { name: 'Y', cap: '72', enrolled: '60' }), [['cap', '60', '72']]);
+});
+
+test('sums up openings and what a slower check would have caught', () => {
+    const change = (time, scope, before, after, classNbr = '1') => toChange([`2027-01-04T${time}:00.000Z`, scope, 'COMP 232', classNbr, 'A', 'status', before, after]);
+    const summary = summarise([
+        change('15:00', 'test', 'Closed', 'Open'), change('15:10', 'test', 'Closed', 'Open', '2'),
+        change('16:30', 'test', 'Open', 'Waitlist'), change('17:00', 'all', 'Closed', 'Open', '3'),
+    ]);
+    assert.equal(summary.allOpenings, 3);
+    assert.deepEqual(summary.testOpenings.map((o) => o.minutes), [90, null]);
+    assert.equal(summary.caughtBySweep, 0.5);
+    assert.equal(summary.byHour[10], 2); // 15:00 UTC is 10:00 in Montreal
+});
+
+test('lists every Montreal day, including today just after midnight', () => {
+    assert.deepEqual(daysSince(Date.parse('2026-12-27T04:00:00Z'), Date.parse('2026-12-27T06:00:00Z')), ['2026-12-26', '2026-12-27']);
+});
+
+test('only a verified email on the list is an owner', () => {
+    const user = (emailAddress, status) => ({ emailAddresses: [{ emailAddress, verification: { status } }] });
+    assert.equal(isOwner(user('Me@x.com', 'verified'), ' me@x.com, b@x.com'), true);
+    assert.equal(isOwner(user('me@x.com', 'unverified'), 'me@x.com'), false);
+    assert.equal(isOwner(user('other@x.com', 'verified'), 'me@x.com'), false);
+    assert.equal(isOwner(user('', 'verified'), ''), false);
+    assert.equal(isOwner(null, 'me@x.com'), false);
+});
+
+test('reads and compares the official file', () => {
+    const header = 'Term Code,Subject,Catalog Nbr,Class Nbr,Enrollment Capacity,Current Enrollment,Waitlist Capacity,Current Waitlist Total';
+    const read = (cap) => readOfficial(`${header}\n2264,COMP,232,1450,${cap},90,12,0\n2254,COMP,232,1,1,1,1,1`, '2264', ['COMP 232']);
+    assert.deepEqual(Object.keys(read(140)), ['COMP 232|1450']);
+    assert.match(compareOfficial(read(150), read(140), {})[1], /cap: 140 -> 150/);
+});

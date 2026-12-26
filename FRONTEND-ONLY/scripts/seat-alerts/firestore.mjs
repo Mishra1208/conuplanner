@@ -5,6 +5,7 @@ const PROJECT = 'conuplanner-auth';
 const DOCUMENTS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
 const COLLECTION = 'seat_alerts';
 const HISTORY = 'seat_history';
+const TRACKING = 'seat_tracking';
 
 async function getAccessToken(clientEmail, privateKey) {
     const encode = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -87,5 +88,27 @@ export async function connect(clientEmail, privateKey) {
         saveHistory: (id, history) => call(`/${HISTORY}/${id}`, 'PATCH', {
             fields: { term: { stringValue: id.split('_')[0] }, data: { stringValue: JSON.stringify(history) } },
         }),
+
+        /** Documents of the all-course tracker (see src/lib/seatTracking.mjs). Holds no student data. */
+        async getTracking(id) {
+            const document = await call(`/${TRACKING}/${id}`, 'GET');
+            return document && parseHistory(document);
+        },
+        saveTracking: (id, data) => call(`/${TRACKING}/${id}`, 'PATCH', {
+            fields: { data: { stringValue: JSON.stringify(data) } },
+        }),
+        /** { id: data } for the ids that exist. */
+        async getManyTracking(ids) {
+            const found = {};
+            for (let i = 0; i < ids.length; i += 100) {
+                const rows = await call(':batchGet', 'POST', {
+                    documents: ids.slice(i, i + 100).map((id) => `projects/${PROJECT}/databases/(default)/documents/${TRACKING}/${id}`),
+                });
+                for (const { found: document } of rows) {
+                    if (document) found[document.name.split('/').pop()] = parseHistory(document);
+                }
+            }
+            return found;
+        },
     };
 }

@@ -7,6 +7,10 @@ import { describeSummary } from '@/lib/seatHistory.mjs';
 import { TERMS, currentTerm, isTermOpen } from '@/lib/terms.mjs';
 import { buildWatchLink, parseWatchLink } from '@/lib/watchLink.mjs';
 
+// Hidden until the seat test (/testing) has enough data. Set to true to show
+// "Will it open?" and the Share button. Links already shared keep working.
+const SHOW_SEAT_EXTRAS = false;
+
 const canAlert = (term, section) => isTermOpen(term) && ['Closed', 'Waitlist'].includes(section.status);
 
 export default function SeatFinderPage() {
@@ -99,7 +103,7 @@ export default function SeatFinderPage() {
         setHistory({});
         setSearched(query);
         setSharedClass(classToOpen);
-        if (isTermOpen(query.term)) loadHistory(query, searchId);
+        if (SHOW_SEAT_EXTRAS && isTermOpen(query.term)) loadHistory(query, searchId);
 
         try {
             const res = await fetch('/api/check-seats', {
@@ -358,7 +362,7 @@ export default function SeatFinderPage() {
                                                                         <span>🔔</span> Alert Me
                                                                     </button>
                                                                 )}
-                                                                {isTermOpen(term) && (
+                                                                {SHOW_SEAT_EXTRAS && isTermOpen(term) && (
                                                                     <button
                                                                         onClick={() => shareSection(section)}
                                                                         title="Share a link so friends can watch this section too"
