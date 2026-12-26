@@ -1,17 +1,39 @@
-name: Seat Alerts Cron
+name: Seat Alerts
 
+# Does the whole check here instead of calling Vercel, so it uses no Vercel CPU.
+# GitHub often skips scheduled runs, so scripts/seat-alerts/trigger.gs starts this every 10 minutes.
 on:
   schedule:
-    # Run every 5 minutes
-    - cron: "*/5 * * * *"
-  workflow_dispatch: # Allows manual triggering from the GitHub UI
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Check only: send no emails and change nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Never let two runs overlap, or students could get the same email twice.
+concurrency:
+  group: seat-alerts
 
 jobs:
-  ping-alerts-api:
+  check-seats:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - name: Ping Seat Alerts Endpoint
-        run: |
-          echo "Hitting the Seat Alerts Vercel API..."
-          curl -H "Content-Type: application/json" -X GET https://www.conuplanner.com/api/alerts/cron
-          echo "Done."
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            FRONTEND-ONLY/scripts/seat-alerts
+            FRONTEND-ONLY/scraper
+            FRONTEND-ONLY/src/lib
+      - name: Check seats and email students
+        working-directory: FRONTEND-ONLY
+        run: node scripts/seat-alerts/run.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}

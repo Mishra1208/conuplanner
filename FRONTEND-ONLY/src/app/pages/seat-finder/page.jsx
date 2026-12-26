@@ -3,10 +3,11 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useUser } from '@clerk/nextjs';
 import NewsletterSignup from '@/components/NewsletterSignup';
+import { TERMS, currentTerm, isTermOpen } from '@/lib/terms.mjs';
 
 export default function SeatFinderPage() {
     const { user } = useUser();
-    const [term, setTerm] = useState('2261'); // Default to Summer 2026
+    const [term, setTerm] = useState(() => currentTerm().code);
     const [subject, setSubject] = useState('');
     const [number, setNumber] = useState('');
     const [results, setResults] = useState(null);
@@ -39,8 +40,8 @@ export default function SeatFinderPage() {
                 body: JSON.stringify({
                     email: alertEmail.toLowerCase().trim(),
                     term,
-                    subject: subject.toUpperCase(),
-                    courseNumber: number,
+                    subject: subject.trim().toUpperCase(),
+                    courseNumber: number.trim().toUpperCase(),
                     classNumber: alertTarget.classNbr,
                     initialStatus: alertTarget.status ? alertTarget.status.toLowerCase() : 'unknown'
                 }),
@@ -49,7 +50,7 @@ export default function SeatFinderPage() {
             const data = await res.json();
             if (!data.success) throw new Error(data.error || data.message || 'Failed to subscribe');
 
-            setAlertMessage({ type: 'success', text: 'Alert set! We will email you the exact second this class opens.' });
+            setAlertMessage({ type: 'success', text: 'Alert set! We check regularly and will email you when this class opens.' });
             setTimeout(() => {
                 setAlertTarget(null);
                 setAlertMessage({ type: '', text: '' });
@@ -81,7 +82,7 @@ export default function SeatFinderPage() {
             const res = await fetch('/api/check-seats', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ term, subject: subject.toUpperCase(), number }),
+                body: JSON.stringify({ term, subject: subject.trim().toUpperCase(), number: number.trim().toUpperCase() }),
             });
 
             const data = await res.json();
@@ -152,10 +153,9 @@ export default function SeatFinderPage() {
                                     }}
                                     className="bg-white dark:bg-[#111] text-slate-800 dark:text-white font-bold text-lg py-2 pl-4 pr-10 rounded-xl border border-slate-200 dark:border-white/10 shadow-sm outline-none appearance-none w-full cursor-pointer hover:border-[#912338]/30 dark:hover:border-amber-500/30 focus:border-[#912338] dark:focus:border-amber-500 focus:ring-4 focus:ring-[#912338]/5 dark:focus:ring-amber-500/10 transition-all"
                                 >
-                                    <option value="2261">Summer 2026</option>
-                                    <option value="2262">Fall 2026</option>
-                                    <option value="2263">Fall/Win 2026-27</option>
-                                    <option value="2264">Winter 2027</option>
+                                    {TERMS.map((t) => (
+                                        <option key={t.code} value={t.code}>{t.label}</option>
+                                    ))}
                                 </select>
                                 <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-[#912338] transition-colors">
                                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
@@ -280,7 +280,7 @@ export default function SeatFinderPage() {
                                                         <td className="px-8 py-6">
                                                             <div className="flex items-center gap-4">
                                                                 <StatusBadge status={section.status} />
-                                                                {(section.status === 'Closed' || section.status === 'Waitlist') && (
+                                                                {isTermOpen(term) && (section.status === 'Closed' || section.status === 'Waitlist') && (
                                                                     <button 
                                                                         onClick={() => {
                                                                             setAlertTarget(section);
@@ -345,7 +345,7 @@ export default function SeatFinderPage() {
 
                             <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">Set Seat Alert</h3>
                             <p className="text-slate-600 dark:text-slate-400 mb-4 font-medium">
-                                We'll email you the exact second a seat opens for <strong className="text-slate-900 dark:text-slate-200">{subject.toUpperCase()} {number} (Class {alertTarget.classNbr})</strong>.
+                                We'll email you when a seat opens for <strong className="text-slate-900 dark:text-slate-200">{subject.toUpperCase()} {number} (Class {alertTarget.classNbr})</strong>.
                             </p>
 
                             <div className="bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl p-4 mb-6">
