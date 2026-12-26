@@ -1,22 +1,11 @@
 import { NextResponse } from 'next/server';
 import { historyId, summariseSection } from '@/lib/seatHistory.mjs';
-import { connect } from '../../../../scripts/seat-alerts/firestore.mjs';
+import { getDatabase } from '@/lib/database.mjs';
 
 // History changes at most every 10 minutes, so reuse answers and save database reads.
 const CACHE_MS = 5 * 60 * 1000;
 const CACHE_LIMIT = 500;
-const SESSION_MS = 45 * 60 * 1000; // Google sign-ins last an hour.
 const cache = new Map();
-let session = null;
-
-function getDatabase() {
-    if (!session || Date.now() - session.at > SESSION_MS) {
-        const db = connect(process.env.FIREBASE_CLIENT_EMAIL, process.env.FIREBASE_PRIVATE_KEY);
-        session = { at: Date.now(), db };
-        db.catch(() => { session = null; });
-    }
-    return session.db;
-}
 
 /** GET /api/seat-history?term=2264&subject=ENGR&number=213 */
 export async function GET(req) {

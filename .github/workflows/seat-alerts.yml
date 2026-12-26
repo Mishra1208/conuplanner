@@ -15,13 +15,12 @@ on:
 permissions:
   contents: read
 
-# Never let two runs overlap, or students could get the same email twice.
-concurrency:
-  group: seat-alerts
-
 jobs:
   check-seats:
     runs-on: ubuntu-latest
+    # Never let two runs overlap, or students could get the same email twice.
+    concurrency:
+      group: seat-alerts
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -37,3 +36,24 @@ jobs:
           FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
           FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+
+  # Records seat changes for every course (results: /testing). Separate from the emails above,
+  # so a slow or failed recording never delays an alert.
+  record-all-courses:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: seat-tracker
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            FRONTEND-ONLY/scripts
+            FRONTEND-ONLY/scraper
+            FRONTEND-ONLY/src/lib
+      - name: Record seats for all courses
+        working-directory: FRONTEND-ONLY
+        run: node scripts/seat-tracker/run.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}

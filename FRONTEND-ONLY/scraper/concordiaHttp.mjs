@@ -3,17 +3,20 @@
 
 const SEARCH_URL = 'https://campus.concordia.ca/psc/pscsprd/EMPLOYEE/SA/c/CU_EXT.CU_CLASS_SEARCH.GBL';
 const REQUEST_TIMEOUT_MS = 20000;
+const SUBJECT_TIMEOUT_MS = 45000; // Whole subjects take up to about 20 seconds.
 const MAX_REDIRECTS = 5;
 
 const FIELD = {
     term: 'CLASS_SRCH_WRK2_STRM$35$',
     subject: 'SSR_CLSRCH_WRK_SUBJECT$1',
     number: 'SSR_CLSRCH_WRK_CATALOG_NBR$2',
+    career: 'SSR_CLSRCH_WRK_ACAD_CAREER$0',
     openOnly: 'SSR_CLSRCH_WRK_SSR_OPEN_ONLY$chk$5',
 };
 
 const STATUS_BY_ICON = { OPEN_ICN: 'Open', WAITLIST_ICN: 'Waitlist', CLOSED_ICN: 'Closed' };
 const NO_RESULTS = 'The search returns no results';
+const TOO_MANY = 'Your search will return over 100 classes';
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
@@ -49,7 +52,7 @@ function hiddenFields(html) {
     return fields;
 }
 
-function createSession() {
+function createSession(timeoutMs = REQUEST_TIMEOUT_MS) {
     const cookies = new Map();
     return async function request(body) {
         let url = SEARCH_URL;
@@ -60,7 +63,7 @@ function createSession() {
                 body: payload,
                 redirect: 'manual',
                 cache: 'no-store',
-                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+                signal: AbortSignal.timeout(timeoutMs),
                 headers: {
                     'User-Agent': 'Mozilla/5.0',
                     Cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; '),
@@ -156,4 +159,66 @@ export async function fetchSectionDetails(term, subject, number, classNbr) {
         available: count('AVAILABLE_SEATS') || '0',
         prerequisites: 'See course description',
     };
+}
+
+/**
+ * All sections of a course, plus exact seat counts for the ones `wantsCounts(section)` picks.
+ * Each count is one more request, so they are read one at a time.
+ */
+export async function fetchSeatsWithCounts(term, subject, number, wantsCounts) {
+    const { request, fields, html } = await search(term, subject, number);
+    const sections = parseSections(html);
+    for (const [index, section] of sections.entries()) {
+        if (!wantsCounts(section)) continue;
+        const page = await request({ ...fields, ...hiddenFields(html), ICAction: `MTG_CLASSNAME$${index}` });
+        const [cap, enrolled, waitCap, waitlisted] = ['ENRL_CAP', 'ENRL_TOT', 'WAIT_CAP', 'WAIT_TOT']
+            .map((name) => textById(page, `SSR_CLS_DTL_WRK_${name}`));
+        if (!page.includes(section.classNbr) || !/^\d+$/.test(cap)) {
+            throw new Error(`Seat counts were not available for class ${section.classNbr}`);
+        }
+        section.counts = { cap, enrolled, waitCap: waitCap || '0', waitlisted: waitlisted || '0' };
+    }
+    return sections;
+}
+
+/** Splits a whole-subject results page into { [courseNumber]: sections }. */
+export function parseCourses(html) {
+    const total = parseSections(html).length;
+    const headings = [...html.matchAll(/aria-label="[A-Z]{3,4}\s+([A-Z\d]+)\s+-/g)];
+    const courses = {};
+    let found = 0;
+    headings.forEach((heading, i) => {
+        const part = html.slice(heading.index, headings[i + 1]?.index);
+        if (!part.includes('id="MTG_CLASS_NBR$')) return;
+        const sections = parseSections(part);
+        courses[heading[1]] = [...(courses[heading[1]] ?? []), ...sections];
+        found += sections.length;
+    });
+    // Never file a section under the wrong course, or lose one, without noticing.
+    if (found !== total) throw new Error(`Only ${found} of ${total} sections could be matched to a course`);
+    return courses;
+}
+
+/**
+ * Every course of a subject in one search, e.g. ('2264', 'COMP', 'UGRD', '200').
+ * Returns null when there are over 100 classes: search again one level at a time.
+ */
+export async function fetchSubject(term, subject, career, level) {
+    const request = createSession(SUBJECT_TIMEOUT_MS);
+    const html = await request({
+        ...hiddenFields(await request()),
+        [FIELD.term]: term,
+        [FIELD.subject]: subject,
+        [FIELD.career]: career,
+        [FIELD.openOnly]: 'N',
+        ...(level && {
+            [`SSR_CLSRCH_WRK_CU_CRSE_LVL_${level}$3`]: 'Y',
+            [`SSR_CLSRCH_WRK_CU_CRSE_LVL_${level}$chk$3`]: 'Y',
+        }),
+        ICAction: 'CLASS_SRCH_WRK2_SSR_PB_CLASS_SRCH',
+    });
+    if (!html.includes(TOO_MANY)) return parseCourses(html);
+    if (!level) return null;
+    // One level alone is over 100: accept the warning and take the long page.
+    return parseCourses(await request({ ...hiddenFields(html), ICAction: '#ICSave' }));
 }
