@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShineBorder } from "@/components/ui/ShineBorder";
 import { toPng } from "html-to-image";
+import { TERMS, currentTerm } from "@/lib/terms.mjs";
 
 const COURSE_COLORS = [
   { bg: "bg-[#f8f1e6] dark:bg-amber-900/30", border: "border-[#C5A059] dark:border-amber-500/50", borderSide: "border-l-[#C5A059] dark:border-l-amber-500", text: "text-amber-900 dark:text-amber-300", vibrantBg: "bg-[#fffbeb]", vibrantText: "text-amber-900", vibrantBorder: "border-amber-200" },
@@ -131,8 +132,8 @@ export default function ScheduleBuilderBeta() {
 
   const [searchSubject, setSearchSubject] = useState("");
   const [searchCatalog, setSearchCatalog] = useState("");
-  const [searchTerm, setSearchTerm] = useState("Summer 2026");
-  const [availableTerms] = useState(["Summer 2026", "Fall 2026", "Fall/Winter 2026-27", "Winter 2027"]);
+  const [searchTerm, setSearchTerm] = useState(() => currentTerm().label);
+  const [availableTerms] = useState(() => TERMS.map((t) => t.label));
   const [isFetchingTerms] = useState(false);
   const lastSearchRef = useRef({ subject: "", catalog: "", term: "" });
 
@@ -145,7 +146,7 @@ export default function ScheduleBuilderBeta() {
      return map;
   }, [cartItems, gridItems]);
 
-  const termMap = { "Summer 2026": "2261", "Fall 2026": "2262", "Fall/Winter 2026-27": "2263", "Winter 2027": "2264" };
+  const termMap = Object.fromEntries(TERMS.map((t) => [t.label, t.code]));
   const [expandedFolders, setExpandedFolders] = useState({});
 
   const START_HOUR = 8;
@@ -225,7 +226,7 @@ export default function ScheduleBuilderBeta() {
 
   const fallbackDeepFetch = async (item) => {
       const parts = item.courseCode.split(" ");
-      const numericTerm = termMap[item.term] || "2261";
+      const numericTerm = termMap[item.term] || currentTerm().code;
       try {
           const res = await fetch('/api/schedule/deep-fetch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ term: numericTerm, subject: parts[0], number: parts[1], classId: item.id }) });
           const result = await res.json();
@@ -291,7 +292,7 @@ export default function ScheduleBuilderBeta() {
   const fallbackToApiFetch = async () => {
       setFetchingStatus("api");
       const req = lastSearchRef.current;
-      const numericTerm = termMap[req.term] || "2261";
+      const numericTerm = termMap[req.term] || currentTerm().code;
       try {
           const res = await fetch('/api/check-seats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: req.subject, number: req.catalog, term: numericTerm }) });
           const data = await res.json();

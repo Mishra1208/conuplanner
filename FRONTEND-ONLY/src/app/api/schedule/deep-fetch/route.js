@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { scrapeDeepDetails } from "../../../../../scraper/concordiaScraper";
+import { fetchSectionDetails } from "../../../../../scraper/concordiaHttp.mjs";
 
 export async function POST(req) {
     try {
@@ -11,7 +11,7 @@ export async function POST(req) {
 
         console.log(`📡 [API] Deep Fetch Request: ${subject} ${number} (${classId}) for Term ${term}`);
         
-        const data = await scrapeDeepDetails(term, subject, number, classId);
+        const data = await fetchSectionDetails(term, subject, number, classId);
 
         return NextResponse.json({
             success: true,
