@@ -1,9 +1,13 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useUser } from '@clerk/nextjs';
 import NewsletterSignup from '@/components/NewsletterSignup';
+import { describeSummary } from '@/lib/seatHistory.mjs';
 import { TERMS, currentTerm, isTermOpen } from '@/lib/terms.mjs';
+import { buildWatchLink, parseWatchLink } from '@/lib/watchLink.mjs';
+
+const canAlert = (term, section) => isTermOpen(term) && ['Closed', 'Waitlist'].includes(section.status);
 
 export default function SeatFinderPage() {
     const { user } = useUser();
@@ -13,6 +17,11 @@ export default function SeatFinderPage() {
     const [results, setResults] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [history, setHistory] = useState({}); // by class number
+    const latestSearch = useRef(0);
+    const [searched, setSearched] = useState(null); // the course the results belong to
+    const [sharedClass, setSharedClass] = useState(null); // class number from a watch link
+    const [copiedClass, setCopiedClass] = useState(null);
     
     // Alert Modal State
     const [alertTarget, setAlertTarget] = useState(null);
@@ -39,9 +48,9 @@ export default function SeatFinderPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     email: alertEmail.toLowerCase().trim(),
-                    term,
-                    subject: subject.trim().toUpperCase(),
-                    courseNumber: number.trim().toUpperCase(),
+                    term: searched.term,
+                    subject: searched.subject,
+                    courseNumber: searched.number,
                     classNumber: alertTarget.classNbr,
                     initialStatus: alertTarget.status ? alertTarget.status.toLowerCase() : 'unknown'
                 }),
@@ -70,30 +79,89 @@ export default function SeatFinderPage() {
         return now >= UNLOCK_DATE;
     };
 
-    const handleCheck = async (e) => {
-        e.preventDefault();
-        if (!subject || !number) return;
+    // Extra information only: if it fails, the seat results still show.
+    const loadHistory = async (query, searchId) => {
+        try {
+            const res = await fetch(`/api/seat-history?${new URLSearchParams(query)}`);
+            if (!res.ok) return;
+            const { sections } = await res.json();
+            if (searchId === latestSearch.current) setHistory(sections);
+        } catch {
+            // Nothing to show.
+        }
+    };
 
+    const searchSeats = async (query, classToOpen = null) => {
+        const searchId = ++latestSearch.current;
         setLoading(true);
         setError('');
         setResults(null);
+        setHistory({});
+        setSearched(query);
+        setSharedClass(classToOpen);
+        if (isTermOpen(query.term)) loadHistory(query, searchId);
 
         try {
             const res = await fetch('/api/check-seats', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ term, subject: subject.trim().toUpperCase(), number: number.trim().toUpperCase() }),
+                body: JSON.stringify(query),
             });
 
             const data = await res.json();
             if (!data.success) throw new Error(data.error || 'Failed to fetch');
 
+            if (searchId !== latestSearch.current) return;
             setResults(data.data);
+
+            // From a watch link: offer the alert straight away if the section is full.
+            const shared = data.data.find((s) => s.classNbr === classToOpen);
+            if (shared && canAlert(query.term, shared)) openAlert(shared);
         } catch (err) {
-            setError(err.message);
+            if (searchId === latestSearch.current) setError(err.message);
         } finally {
-            setLoading(false);
+            if (searchId === latestSearch.current) setLoading(false);
         }
+    };
+
+    const openAlert = (section) => {
+        setAlertTarget(section);
+        setAlertMessage({ type: '', text: '' });
+    };
+
+    const shareSection = async (section) => {
+        const url = buildWatchLink(window.location.origin, searched, section.classNbr);
+        const text = `Watch ${searched.subject} ${searched.number} ${section.section} and get an email when a seat opens:`;
+        try {
+            // Phones get their share menu; computers copy the link.
+            if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+                await navigator.share({ text, url });
+                return;
+            }
+            await navigator.clipboard.writeText(url);
+            setCopiedClass(section.classNbr);
+            setTimeout(() => setCopiedClass(null), 2000);
+        } catch (err) {
+            // Closing the share menu is not an error.
+            if (err.name !== 'AbortError') window.prompt('Copy this link:', url);
+        }
+    };
+
+    useEffect(() => {
+        const link = parseWatchLink(window.location.search);
+        if (!link) return;
+        setTerm(link.query.term);
+        setSubject(link.query.subject);
+        setNumber(link.query.number);
+        searchSeats(link.query, link.classNbr);
+        // Only when the page first opens.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const handleCheck = (e) => {
+        e.preventDefault();
+        if (!subject || !number) return;
+        searchSeats({ term, subject: subject.trim().toUpperCase(), number: number.trim().toUpperCase() });
     };
 
     return (
@@ -149,6 +217,8 @@ export default function SeatFinderPage() {
                                     value={term}
                                     onChange={(e) => {
                                         setTerm(e.target.value);
+                                        latestSearch.current++; // Ignore a search still running for the old term
+                                        setLoading(false);
                                         setResults(null); // Clear results on term change
                                     }}
                                     className="bg-white dark:bg-[#111] text-slate-800 dark:text-white font-bold text-lg py-2 pl-4 pr-10 rounded-xl border border-slate-200 dark:border-white/10 shadow-sm outline-none appearance-none w-full cursor-pointer hover:border-[#912338]/30 dark:hover:border-amber-500/30 focus:border-[#912338] dark:focus:border-amber-500 focus:ring-4 focus:ring-[#912338]/5 dark:focus:ring-amber-500/10 transition-all"
@@ -258,10 +328,10 @@ export default function SeatFinderPage() {
                                         <table className="w-full text-left border-collapse">
                                             <thead>
                                                 <tr className="border-b border-slate-100 dark:border-white/5 text-slate-400 dark:text-slate-500 text-xs font-bold uppercase tracking-widest bg-slate-50/50 dark:bg-white/5">
-                                                    <th className="px-8 py-6">Status</th>
-                                                    <th className="px-8 py-6">Section</th>
-                                                    <th className="px-8 py-6">Time & Schedule</th>
-                                                    <th className="px-8 py-6">Class Number</th>
+                                                    <th className="px-4 md:px-8 py-6">Status</th>
+                                                    <th className="px-4 md:px-8 py-6">Section</th>
+                                                    <th className="px-4 md:px-8 py-6">Time & Schedule</th>
+                                                    <th className="px-4 md:px-8 py-6">Class Number</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100 dark:divide-white/5">
@@ -275,31 +345,38 @@ export default function SeatFinderPage() {
                                                         initial={{ opacity: 0, x: -10 }}
                                                         animate={{ opacity: 1, x: 0 }}
                                                         transition={{ delay: i * 0.05 }}
-                                                        className="group hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
+                                                        className={`group transition-colors ${section.classNbr === sharedClass ? 'bg-amber-50 dark:bg-amber-500/10' : 'hover:bg-slate-50 dark:hover:bg-white/5'}`}
                                                     >
-                                                        <td className="px-8 py-6">
-                                                            <div className="flex items-center gap-4">
+                                                        <td className="px-4 md:px-8 py-6">
+                                                            <div className="flex flex-col items-start gap-2 md:flex-row md:items-center md:gap-4">
                                                                 <StatusBadge status={section.status} />
-                                                                {isTermOpen(term) && (section.status === 'Closed' || section.status === 'Waitlist') && (
+                                                                {canAlert(term, section) && (
                                                                     <button 
-                                                                        onClick={() => {
-                                                                            setAlertTarget(section);
-                                                                            setAlertMessage({ type: '', text: '' });
-                                                                        }}
-                                                                        className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-[#912338] hover:text-white dark:hover:bg-amber-500 dark:hover:text-black transition-colors"
+                                                                        onClick={() => openAlert(section)}
+                                                                        className="flex items-center gap-1.5 whitespace-nowrap text-xs font-bold px-3 py-1.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-[#912338] hover:text-white dark:hover:bg-amber-500 dark:hover:text-black transition-colors"
                                                                     >
                                                                         <span>🔔</span> Alert Me
                                                                     </button>
                                                                 )}
+                                                                {isTermOpen(term) && (
+                                                                    <button
+                                                                        onClick={() => shareSection(section)}
+                                                                        title="Share a link so friends can watch this section too"
+                                                                        className="flex items-center gap-1.5 whitespace-nowrap text-xs font-bold px-3 py-1.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-[#912338] hover:text-white dark:hover:bg-amber-500 dark:hover:text-black transition-colors"
+                                                                    >
+                                                                        <span>🔗</span> {copiedClass === section.classNbr ? 'Link copied' : 'Share'}
+                                                                    </button>
+                                                                )}
                                                             </div>
                                                         </td>
-                                                        <td className="px-8 py-6">
+                                                        <td className="px-4 md:px-8 py-6">
                                                             <div className="font-bold text-slate-800 dark:text-slate-200 text-lg group-hover:text-[#912338] dark:group-hover:text-amber-500 transition-colors">{section.section}</div>
+                                                            <SeatHistory summary={history[section.classNbr]} status={section.status} />
                                                         </td>
-                                                        <td className="px-8 py-6">
+                                                        <td className="px-4 md:px-8 py-6">
                                                             <div className="text-slate-600 dark:text-slate-400 font-medium">{section.time}</div>
                                                         </td>
-                                                        <td className="px-8 py-6">
+                                                        <td className="px-4 md:px-8 py-6">
                                                             <div className="font-mono text-slate-400 dark:text-slate-500 text-sm bg-slate-100 dark:bg-white/5 inline-block px-3 py-1 rounded-full">{section.classNbr}</div>
                                                         </td>
                                                     </motion.tr>
@@ -345,7 +422,7 @@ export default function SeatFinderPage() {
 
                             <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">Set Seat Alert</h3>
                             <p className="text-slate-600 dark:text-slate-400 mb-4 font-medium">
-                                We'll email you when a seat opens for <strong className="text-slate-900 dark:text-slate-200">{subject.toUpperCase()} {number} (Class {alertTarget.classNbr})</strong>.
+                                We'll email you when a seat opens for <strong className="text-slate-900 dark:text-slate-200">{searched.subject} {searched.number} (Class {alertTarget.classNbr})</strong>.
                             </p>
 
                             <div className="bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl p-4 mb-6">
@@ -393,6 +470,16 @@ export default function SeatFinderPage() {
                 )}
             </AnimatePresence>
         </div>
+    );
+}
+
+function SeatHistory({ summary, status }) {
+    // An open section with no recorded openings has nothing useful to say.
+    if (!summary || (status === 'Open' && summary.openings === 0)) return null;
+    return (
+        <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 max-w-[260px]">
+            {describeSummary(summary)}
+        </p>
     );
 }
 

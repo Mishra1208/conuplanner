@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 const PROJECT = 'conuplanner-auth';
 const DOCUMENTS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
 const COLLECTION = 'seat_alerts';
+const HISTORY = 'seat_history';
 
 async function getAccessToken(clientEmail, privateKey) {
     const encode = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -35,26 +36,32 @@ export async function connect(clientEmail, privateKey) {
             headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
             body: body && JSON.stringify(body),
         });
+        if (res.status === 404 && method === 'GET') return null;
         if (!res.ok) throw new Error(`Firestore ${method} failed (HTTP ${res.status})`);
         return res.json();
     };
+    const queryByTerm = async (collectionId, termCodes) => {
+        const rows = await call(':runQuery', 'POST', {
+            structuredQuery: {
+                from: [{ collectionId }],
+                where: {
+                    fieldFilter: {
+                        field: { fieldPath: 'term' },
+                        op: 'IN',
+                        value: { arrayValue: { values: termCodes.map((stringValue) => ({ stringValue })) } },
+                    },
+                },
+            },
+        });
+        return rows.filter((row) => row.document).map((row) => row.document);
+    };
+    const parseHistory = (document) => JSON.parse(document.fields.data.stringValue);
 
     return {
         /** Only reads alerts for the given terms, to stay inside the free daily read limit. */
         async listAlerts(termCodes) {
-            const rows = await call(':runQuery', 'POST', {
-                structuredQuery: {
-                    from: [{ collectionId: COLLECTION }],
-                    where: {
-                        fieldFilter: {
-                            field: { fieldPath: 'term' },
-                            op: 'IN',
-                            value: { arrayValue: { values: termCodes.map((stringValue) => ({ stringValue })) } },
-                        },
-                    },
-                },
-            });
-            return rows.filter((row) => row.document).map(({ document }) => ({
+            const documents = await queryByTerm(COLLECTION, termCodes);
+            return documents.map((document) => ({
                 id: document.name.split('/').pop(),
                 ...Object.fromEntries(Object.entries(document.fields ?? {}).map(
                     ([key, value]) => [key, String(value.stringValue ?? value.integerValue ?? '')],
@@ -67,5 +74,18 @@ export async function connect(clientEmail, privateKey) {
             { fields: { lastStatus: { stringValue: lastStatus } } },
         ),
         deleteAlert: (id) => call(`/${COLLECTION}/${id}`, 'DELETE'),
+
+        /** Seat history by document id (see src/lib/seatHistory.mjs). Holds no student data. */
+        async listHistory(termCodes) {
+            const documents = await queryByTerm(HISTORY, termCodes);
+            return new Map(documents.map((document) => [document.name.split('/').pop(), parseHistory(document)]));
+        },
+        async getHistory(id) {
+            const document = await call(`/${HISTORY}/${id}`, 'GET');
+            return document && parseHistory(document);
+        },
+        saveHistory: (id, history) => call(`/${HISTORY}/${id}`, 'PATCH', {
+            fields: { term: { stringValue: id.split('_')[0] }, data: { stringValue: JSON.stringify(history) } },
+        }),
     };
 }
