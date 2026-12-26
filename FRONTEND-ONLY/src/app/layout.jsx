@@ -5,7 +5,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import Script from "next/script";
 import { cookies } from "next/headers";
 import ChatWidget from "@/components/ChatWidget";
-import { Inter, Outfit, Plus_Jakarta_Sans } from "next/font/google";
+import { Inter as inter, Outfit as outfit, PlusJakartaSans as jakarta } from "@/fonts";
 import "@/styles/globals.css";
 import { SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
 import PremiumNavbar from "@/components/PremiumNavbar";
@@ -14,9 +14,6 @@ import CookieBanner from "@/components/CookieBanner";
 import AnalyticsWrapper from "@/components/AnalyticsWrapper";
 import { GoogleAnalytics } from '@next/third-parties/google';
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
-const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta" });
 
 export const metadata = {
   title: "ConU Planner - Your Academic Weapon | Concordia Course Planning",

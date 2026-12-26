@@ -3,10 +3,8 @@
 import React, { useRef, useState, useEffect } from "react";
 import { motion, useScroll, useTransform } from "framer-motion";
 import Link from "next/link";
-import { Space_Grotesk, Inter } from "next/font/google";
+import { Inter as inter, SpaceGrotesk as space } from "@/fonts";
 
-const space = Space_Grotesk({ subsets: ["latin"] });
-const inter = Inter({ subsets: ["latin"] });
 
 export default function MorphLabPage() {
   const [isDark, setIsDark] = useState(false);

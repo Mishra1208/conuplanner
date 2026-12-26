@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import styles from "./home.module.css";
 import { motion, AnimatePresence, useInView, useScroll, useTransform } from "framer-motion";
-import { Space_Grotesk, Inter } from "next/font/google";
+import { Inter as body, SpaceGroteskBold as display } from "@/fonts";
 import { SignedOut, SignInButton } from "@clerk/nextjs";
 
 // --- Components ---
@@ -15,8 +15,6 @@ import NewsletterSignup from "@/components/NewsletterSignup";
 import ChangelogTimeline from "@/components/ChangelogTimeline";
 import LoginPromo from "@/components/LoginPromo";
 
-const display = Space_Grotesk({ subsets: ["latin"], weight: ["700"] });
-const body = Inter({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-inter" });
 
 // --- Mockup Components moved to @/components/FeatureMockups.jsx ---
 

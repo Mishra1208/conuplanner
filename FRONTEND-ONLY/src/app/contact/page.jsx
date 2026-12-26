@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { motion } from "motion/react";
-import { Outfit, Inter } from "next/font/google";
+import { Inter as body, Outfit as display } from "@/fonts";
 import { Mail, Sparkles, ArrowRight, RefreshCw, CheckCircle } from "lucide-react";
 import { DotLottieReact } from '@lottiefiles/dotlottie-react';
 import styles from "./contact.module.css";
@@ -11,8 +11,6 @@ import { getAuth, createUserWithEmailAndPassword, sendEmailVerification, onAuthS
 
 // Navbar is in layout
 
-const display = Outfit({ subsets: ["latin"], weight: ["700", "800"] });
-const body = Inter({ subsets: ["latin"], weight: ["400", "500", "600"] });
 
 /* -------------------------------------------------------------------------- */
 /*                              FIREBASE CONFIG                               */

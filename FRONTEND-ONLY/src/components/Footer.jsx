@@ -1,12 +1,10 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { Space_Grotesk, Inter } from "next/font/google";
+import { Inter as body, SpaceGroteskBold as display } from "@/fonts";
 import styles from "./Footer.module.css";
 import { Mail, Sparkles, Instagram, CheckCircle } from "lucide-react";
 
-const display = Space_Grotesk({ subsets: ["latin"], weight: ["700"] });
-const body = Inter({ subsets: ["latin"], weight: ["400", "500"] });
 
 export default function Footer() {
   const [copied, setCopied] = useState(false);

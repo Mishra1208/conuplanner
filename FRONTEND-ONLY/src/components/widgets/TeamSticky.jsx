@@ -2,10 +2,9 @@
 import React from "react";
 import { motion } from "motion/react";
 import styles from "./team-sticky.module.css";
-import { Outfit } from "next/font/google";
+import { Outfit as display } from "@/fonts";
 import { Github, Linkedin, Instagram } from "lucide-react"; // Using lucide-react for consistent icons
 
-const display = Outfit({ subsets: ["latin"], weight: ["700", "800"] });
 
 const TEAM = [
     {
