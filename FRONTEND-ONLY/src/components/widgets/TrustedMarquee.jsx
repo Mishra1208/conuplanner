@@ -1,7 +1,6 @@
 import React from "react";
-import { Space_Grotesk } from "next/font/google";
+import { SpaceGroteskBold as display } from "@/fonts";
 
-const display = Space_Grotesk({ subsets: ["latin"], weight: ["700"] });
 
 const MarqueeItem = ({ text }) => (
     <span

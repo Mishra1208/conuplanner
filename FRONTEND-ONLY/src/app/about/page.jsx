@@ -14,9 +14,7 @@ import OriginScribble from "@/components/scribble/OriginScribble";
 import { motion, useScroll, useTransform } from "motion/react";
 
 // Fancy display/body fonts (zero CLS, no <link> tags needed)
-import { Outfit, Inter } from "next/font/google";
-const display = Outfit({ subsets: ["latin"], weight: ["700", "800"] });
-const body = Inter({ subsets: ["latin"], weight: ["400", "600"] });
+import { Inter as body, Outfit as display } from "@/fonts";
 
 
 const fadeInUp = {

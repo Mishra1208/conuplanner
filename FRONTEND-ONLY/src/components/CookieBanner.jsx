@@ -2,9 +2,8 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { Inter } from "next/font/google";
+import { Inter as inter } from "@/fonts";
 
-const inter = Inter({ subsets: ["latin"] });
 
 export default function CookieBanner() {
     const [isVisible, setIsVisible] = useState(false);

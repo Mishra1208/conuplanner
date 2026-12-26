@@ -2,10 +2,9 @@
 
 import React, { useState, useRef } from "react";
 import { motion, AnimatePresence, useScroll, useTransform } from "framer-motion";
-import { Space_Grotesk } from "next/font/google";
+import { SpaceGroteskBold as display } from "@/fonts";
 import styles from "../app/home.module.css";
 
-const display = Space_Grotesk({ subsets: ["latin"], weight: ["700"] });
 
 import confetti from 'canvas-confetti';
 

@@ -3,10 +3,8 @@
 import React, { useRef } from "react";
 import { motion, useScroll, useTransform, useInView } from "framer-motion";
 import Link from "next/link";
-import { Space_Grotesk, Inter } from "next/font/google";
+import { Inter as body, SpaceGroteskBold as display } from "@/fonts";
 
-const display = Space_Grotesk({ subsets: ["latin"], weight: ["700"] });
-const body = Inter({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-inter" });
 
 const changelogData = [
     {

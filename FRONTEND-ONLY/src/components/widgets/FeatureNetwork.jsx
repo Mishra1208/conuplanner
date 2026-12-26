@@ -2,9 +2,8 @@
 import React, { useRef, useState, useEffect } from "react";
 import { motion, useScroll, useTransform, useSpring } from "motion/react";
 import styles from "./feature-network.module.css";
-import { Outfit } from "next/font/google";
+import { Outfit as display } from "@/fonts";
 
-const display = Outfit({ subsets: ["latin"], weight: ["700", "800"] });
 
 /* --- Reusable Animated Beam (SVG) --- */
 function AnimatedBeam({

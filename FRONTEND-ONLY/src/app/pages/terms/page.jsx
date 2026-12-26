@@ -1,13 +1,11 @@
 "use client";
 import React from "react";
 import Link from "next/link";
-import { Space_Grotesk, Inter } from "next/font/google";
+import { Inter as body, SpaceGroteskBold as display } from "@/fonts";
 import { motion } from "framer-motion";
 
 import styles from "./terms.module.css";
 
-const display = Space_Grotesk({ subsets: ["latin"], weight: ["700"] });
-const body = Inter({ subsets: ["latin"], weight: ["400", "500", "600"] });
 
 export default function TermsPage() {
     return (

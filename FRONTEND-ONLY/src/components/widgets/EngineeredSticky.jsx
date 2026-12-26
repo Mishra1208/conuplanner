@@ -2,9 +2,8 @@
 import React, { useRef } from "react";
 import { motion, useScroll, useTransform } from "motion/react";
 import styles from "./engineered-sticky.module.css";
-import { Outfit } from "next/font/google";
+import { Outfit as display } from "@/fonts";
 
-const display = Outfit({ subsets: ["latin"], weight: ["700", "800"] });
 
 const FEATURES = [
     {

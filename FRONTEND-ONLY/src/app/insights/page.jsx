@@ -1,9 +1,8 @@
 import React from 'react';
-import { Outfit } from "next/font/google";
+import { Outfit as outfit } from "@/fonts";
 import InsightsClient from "../../components/insights/InsightsClient";
 import { getGradeData } from "../../lib/data-source";
 
-const outfit = Outfit({ subsets: ["latin"] });
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
