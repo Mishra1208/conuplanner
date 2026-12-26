@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseSections } from '../../scraper/concordiaHttp.mjs';
+import { describeSummary, recordStatuses, summariseSection } from '../../src/lib/seatHistory.mjs';
 import { currentTerm, isTermOpen } from '../../src/lib/terms.mjs';
+import { buildWatchLink, parseWatchLink } from '../../src/lib/watchLink.mjs';
 import { buildEmail, decide, groupByCourse, isValidAlert } from './rules.mjs';
 
 const row = (i, nbr, icon, hiddenText) => `
@@ -63,4 +65,46 @@ test('terms close after the add deadline, Montreal time', () => {
     assert.ok(!isTermOpen('2264', new Date('2027-01-26T05:30:00Z')));
     assert.equal(currentTerm(new Date('2026-12-26T12:00:00Z')).code, '2264');
     assert.equal(currentTerm(new Date('2030-01-01T12:00:00Z')).code, '2264');
+});
+
+test('history records only real changes', () => {
+    const t = (min) => new Date(Date.UTC(2027, 0, 11, 12, min));
+    const seen = (status) => [{ classNbr: '1833', status }];
+    let history = recordStatuses(undefined, seen('Closed'), t(0));
+    assert.deepEqual(history.sections['1833'], { since: t(0).toISOString(), status: 'Closed', changes: [] });
+    assert.equal(recordStatuses(history, seen('Closed'), t(10)), null);
+    assert.equal(recordStatuses(history, seen('Unknown'), t(10)), null);
+    const before = structuredClone(history);
+    const opened = recordStatuses(history, seen('Open'), t(20));
+    assert.deepEqual(history, before, 'does not modify its input');
+    history = recordStatuses(opened, seen('Closed'), t(50));
+    assert.deepEqual(history.sections['1833'].changes, [[t(20).toISOString(), 'Open'], [t(50).toISOString(), 'Closed']]);
+});
+
+test('history sentences state only what was seen', () => {
+    const now = new Date('2027-01-20T17:00:00Z');
+    const say = (section) => describeSummary(summariseSection(section, now), now);
+    const since = '2027-01-05T17:00:00Z';
+    assert.equal(say({ since, changes: [] }), "Hasn't reopened since we started tracking it on Jan 5");
+    // A section that was open from the start, then closed, never "opened" while tracked.
+    assert.equal(say({ since, changes: [['2027-01-06T17:00:00Z', 'Closed']] }), "Hasn't reopened since we started tracking it on Jan 5");
+    const changes = [
+        ['2027-01-06T17:00:00Z', 'Open'], ['2027-01-06T17:20:00Z', 'Closed'],
+        ['2027-01-15T17:00:00Z', 'Open'], ['2027-01-15T17:10:00Z', 'Waitlist'],
+        ['2027-01-18T17:00:00Z', 'Open'], ['2027-01-18T20:00:00Z', 'Closed'],
+    ];
+    assert.equal(say({ since, changes }), 'Opened 2 times in the last 7 days. Last opened Jan 18, for about 3 h');
+    assert.equal(say({ since, changes: changes.slice(0, 2) }), 'Opened once since Jan 5. Last opened Jan 6, for about 20 min');
+    // Tracked for less than a week: never claims a full week.
+    assert.equal(say({ since: '2027-01-17T17:00:00Z', changes: changes.slice(4, 5) }), 'Opened once since Jan 17. Last opened Jan 18');
+});
+
+test('watch links survive a round trip and reject bad input', () => {
+    const query = { term: '2264', subject: 'ENGR', number: '213' };
+    const link = new URL(buildWatchLink('https://www.conuplanner.com', query, '1833'));
+    assert.equal(link.href, 'https://www.conuplanner.com/pages/seat-finder?term=2264&course=ENGR-213&class=1833');
+    assert.deepEqual(parseWatchLink(link.search), { query, classNbr: '1833' });
+    for (const bad of ['', '?term=2264', '?term=9999&course=ENGR-213&class=1', '?term=2264&course=<b>-213&class=1', '?term=2264&course=ENGR-213&class=x']) {
+        assert.equal(parseWatchLink(bad), null, bad);
+    }
 });
