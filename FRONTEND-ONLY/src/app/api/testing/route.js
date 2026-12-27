@@ -36,7 +36,13 @@ async function everyClass(db) {
     return keys.flatMap((key) => Object.entries(saved[trackingId(state.term, key)]?.courses ?? {})
         .flatMap(([number, history]) => Object.entries(history.sections).map(([classNbr, section]) => {
             const { since, openings, lastOpenedAt } = summariseSection(section);
-            return { course: `${key.split(' ')[0]} ${number}`, classNbr, status: section.status, since, openings, lastOpenedAt: lastOpenedAt ?? '' };
+            const counts = saved[trackingId(state.term, key)].counts?.[classNbr];
+            return {
+                course: `${key.split(' ')[0]} ${number}`, classNbr, status: section.status, since, openings, lastOpenedAt: lastOpenedAt ?? '',
+                // Exact numbers exist only for classes that have been full.
+                enrolled: counts?.enrolled ?? '', totalSeats: counts?.cap ?? '', waitlisted: counts?.waitlisted ?? '', waitlistSeats: counts?.waitCap ?? '',
+                numbersFrom: counts ? new Date(counts.at).toISOString() : '',
+            };
         })));
 }
 

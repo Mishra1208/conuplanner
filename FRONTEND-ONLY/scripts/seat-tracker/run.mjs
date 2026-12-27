@@ -7,11 +7,12 @@
 // Each run:
 //   1. the 10 test courses: status every run, exact seat counts every 30 minutes
 //   2. Concordia's official file, once an hour
-//   3. all other courses, a few subjects at a time, so each is seen about every 3 hours
+//   3. all other courses, a few subjects at a time, so each is seen about every 3 hours,
+//      with exact seat counts for full classes about twice a day
 import { readFileSync } from 'node:fs';
 import { fetchSeatsWithCounts, fetchSubject } from '../../scraper/concordiaHttp.mjs';
 import { recordStatuses } from '../../src/lib/seatHistory.mjs';
-import { TEST_COURSES, addChange, applyValues, dueSearches, logId, splitSearch, trackingId } from '../../src/lib/seatTracking.mjs';
+import { TEST_COURSES, addChange, applyValues, countsDue, dueSearches, logId, splitSearch, trackingId } from '../../src/lib/seatTracking.mjs';
 import { currentTerm, isTermOpen } from '../../src/lib/terms.mjs';
 import { connect } from '../seat-alerts/firestore.mjs';
 import { compareOfficial, readOfficial } from './official.mjs';
@@ -20,10 +21,12 @@ const MINUTE = 60 * 1000;
 const COUNTS_EVERY = 28 * MINUTE;
 const OFFICIAL_EVERY = 55 * MINUTE;
 const OFFICIAL_URL = 'https://opendata.concordia.ca/datasets/sis/CU_SR_OPEN_DATA_SCHED.csv';
+const COUNT_PAUSE_MS = 100;
 const PAUSE_MS = 500; // One request at a time, with a rest, to go easy on Concordia.
 const MAX_FAILURES = 3; // In a row: Concordia is struggling, so leave it alone until the next run.
 const dryRun = process.argv.includes('--dry-run');
 const budgetMs = Number(process.env.SWEEP_SECONDS ?? 240) * 1000;
+const COUNTS_EXTRA_MS = 2 * MINUTE; // Counts for the last subject may run over. GitHub stops the job at 9 minutes.
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const term = currentTerm().code;
@@ -34,7 +37,7 @@ function note(log, text) {
 }
 
 async function checkTestCourses(detail, log) {
-    const countsDue = Date.now() - (detail.countsAt ?? 0) >= COUNTS_EVERY;
+    const allCounts = Date.now() - (detail.countsAt ?? 0) >= COUNTS_EVERY;
     let sectionsSeen = 0;
     let changed = 0;
     let failed = 0;
@@ -43,13 +46,13 @@ async function checkTestCourses(detail, log) {
             const keyOf = (s) => `${course}|${s.classNbr}`;
             // A new status also asks for the counts, to see what caused it.
             const sections = await fetchSeatsWithCounts(term, ...course.split(' '), (s) => (
-                countsDue || detail.sections[keyOf(s)]?.status !== s.status));
+                allCounts || detail.sections[keyOf(s)]?.status !== s.status));
             for (const s of sections) {
                 // An unreadable status is not a change.
                 const values = { name: s.section, ...(s.status !== 'Unknown' && { status: s.status }), ...s.counts };
                 for (const [what, before, after] of applyValues(detail.sections, keyOf(s), values)) {
                     changed++;
-                    addChange(log, [new Date().toISOString(), 'test', course, s.classNbr, s.section, what, before, after]);
+                    addChange(log, [new Date().toISOString(), 'test', course, s.classNbr, s.section, what, before, after, s.counts?.cap]);
                     console.log(`${course} ${s.section} (${s.classNbr}) ${what}: ${before} -> ${after}`);
                 }
             }
@@ -60,8 +63,8 @@ async function checkTestCourses(detail, log) {
         }
         await sleep(PAUSE_MS);
     }
-    if (countsDue && failed < TEST_COURSES.length) detail.countsAt = Date.now();
-    note(log, `Test courses: ${sectionsSeen} sections${countsDue ? ' with seat counts' : ''}, ${changed} changes, ${failed} failed`);
+    if (allCounts && failed < TEST_COURSES.length) detail.countsAt = Date.now();
+    note(log, `Test courses: ${sectionsSeen} sections${allCounts ? ' with seat counts' : ''}, ${changed} changes, ${failed} failed`);
 }
 
 async function checkOfficialFile(state, detail, log) {
@@ -87,7 +90,36 @@ async function checkOfficialFile(state, detail, log) {
     }
 }
 
-async function saveSubject(db, key, courses, log) {
+/** Reads exact numbers for the classes that are due. Returns how many; the rest wait for the next visit. */
+async function countFullClasses(subject, { courses, readCounts }, counts, log, stopAt) {
+    const due = Object.entries(courses)
+        .map(([number, sections]) => [`${subject} ${number}`, sections])
+        .filter(([course]) => !TEST_COURSES.includes(course)) // already counted every 30 minutes
+        .flatMap(([course, sections]) => sections.map((s) => ({ ...s, course })))
+        .filter((s) => countsDue(s.status, counts[s.classNbr]));
+    let done = 0;
+    let failures = 0;
+    for (const s of due) {
+        if (Date.now() >= stopAt || failures >= MAX_FAILURES) break;
+        try {
+            const values = await readCounts(s.classNbr);
+            for (const [what, before, after] of applyValues(counts, s.classNbr, values)) {
+                addChange(log, [new Date().toISOString(), 'all', s.course, s.classNbr, s.section, what, before, after, values.cap]);
+            }
+            Object.assign(counts[s.classNbr], { at: Date.now(), status: s.status });
+            done++;
+            failures = 0;
+        } catch (error) {
+            failures++;
+            note(log, `Could not read the numbers for ${s.course} (${s.classNbr}): ${error.message}`);
+        }
+        await sleep(COUNT_PAUSE_MS);
+    }
+    return done;
+}
+
+async function saveSubject(db, key, result, log, stopAt) {
+    const { courses } = result;
     const id = trackingId(term, key);
     const saved = (await db.getTracking(id)) ?? { courses: {} };
     const [subject] = key.split(' ');
@@ -107,7 +139,9 @@ async function saveSubject(db, key, courses, log) {
             if (old && old !== status) addChange(log, [now.toISOString(), 'all', course, s.classNbr, s.section, 'status', old, status]);
         }
     }
-    if (changed) await db.saveTracking(id, saved);
+    const counted = await countFullClasses(subject, result, saved.counts ??= {}, log, stopAt);
+    if (changed || counted > 0) await db.saveTracking(id, saved);
+    return counted;
 }
 
 async function sweep(db, state, log, deadline) {
@@ -115,13 +149,14 @@ async function sweep(db, state, log, deadline) {
     const queue = dueSearches(keys, state.searches);
     let done = 0;
     let classes = 0;
+    let counted = 0;
     let failures = 0;
     while (queue.length > 0 && Date.now() < deadline && failures < MAX_FAILURES) {
         const key = queue.shift();
         const started = Date.now();
-        let courses;
+        let result;
         try {
-            courses = await fetchSubject(term, ...key.split(' '));
+            result = await fetchSubject(term, ...key.split(' '));
             failures = 0;
         } catch (error) {
             failures++;
@@ -130,21 +165,23 @@ async function sweep(db, state, log, deadline) {
             await sleep(PAUSE_MS);
             continue;
         }
-        if (courses === null) {
+        if (result === null) {
             state.searches[key] = { split: true };
             queue.unshift(...splitSearch(key));
         } else {
+            const { courses } = result;
+            const listMs = Date.now() - started;
             const count = Object.values(courses).reduce((sum, sections) => sum + sections.length, 0);
             // Database errors are not caught: they must turn the run red.
-            if (count > 0) await saveSubject(db, key, courses, log);
-            state.searches[key] = { at: started, classes: count, courses: Object.keys(courses).length, ms: Date.now() - started };
+            if (count > 0) counted += await saveSubject(db, key, result, log, deadline + COUNTS_EXTRA_MS);
+            state.searches[key] = { at: started, classes: count, courses: Object.keys(courses).length, ms: listMs };
             classes += count;
             done++;
         }
         await sleep(PAUSE_MS);
     }
     if (failures >= MAX_FAILURES) note(log, 'Concordia is slow or failing, so the rest waits for the next run');
-    note(log, `All courses: ${done} searches, ${classes} classes, ${queue.length} still waiting`);
+    note(log, `All courses: ${done} searches, ${classes} classes, ${counted} full classes counted, ${queue.length} still waiting`);
 }
 
 function practiceDatabase() {
