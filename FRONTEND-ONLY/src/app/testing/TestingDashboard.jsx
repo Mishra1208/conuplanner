@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SWEEP_MINUTES, findDrops, summarise, toChange } from '@/lib/seatTracking.mjs';
 
 const TABS = ['Results', 'Drops', 'Changes', 'Test courses', 'Live log', 'Downloads'];
-const LABELS = { status: 'Status', cap: 'Total seats', enrolled: 'Enrolled', waitCap: 'Waitlist cap', waitlisted: 'On waitlist' };
+const LABELS = { status: 'Status', cap: 'Total seats', enrolled: 'Enrolled', waitCap: 'Waitlist cap', waitlisted: 'On waitlist', note: 'Class note' };
 const MAX_ROWS = 300;
 
 const formatTime = (time) => new Intl.DateTimeFormat('en-CA', {
@@ -202,7 +202,7 @@ function Changes({ changes }) {
                 {shown.length > MAX_ROWS ? `Newest ${MAX_ROWS} of ${shown.length}. Download the CSV for all of them.` : `${shown.length} changes`}
             </p>
             <Table head={['Time', 'Course', 'Section', 'What', 'Before', 'After']} rows={shown.slice(0, MAX_ROWS).map((c) => [
-                formatTime(c.time), c.course, `${c.section} (${c.classNbr})`, LABELS[c.what], c.before, c.after])} />
+                formatTime(c.time), c.course, `${c.section} (${c.classNbr})`, LABELS[c.what], c.before || '(none)', c.after || '(none)'])} />
         </div>
     );
 }
@@ -239,7 +239,7 @@ function Downloads({ data, onError }) {
         ['Spots freed in full classes', `${data.drops.length} rows`, () => downloadCsv('drops', data.drops.map(({ time, course, classNbr, section, before, after, cap, spots, refilledAt }) => ({ time, course, classNbr, section, enrolledBefore: before, enrolledAfter: after, totalSeats: cap, spots, fullAgainAt: refilledAt ?? '' }))), data.drops.length === 0],
         ['Test courses now', `${data.sections.length} rows`, () => downloadCsv('test-courses', data.sections), data.sections.length === 0],
         ['Live log', `${data.messages.length} rows`, () => downloadCsv('seat-log', data.messages.map(([time, text]) => ({ time, text }))), data.messages.length === 0],
-        ['Every class at Concordia', busy ? 'Preparing…' : 'status and how often each one opened', downloadClasses, busy],
+        ['Every class at Concordia', busy ? 'Preparing…' : 'status, numbers, class notes and shared classes', downloadClasses, busy],
     ];
     return (
         <ul className="space-y-3">

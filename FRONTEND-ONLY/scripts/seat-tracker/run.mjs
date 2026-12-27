@@ -9,11 +9,11 @@
 //   2. courses students set alerts for: exact counts of their full classes about every 30 minutes
 //   3. Concordia's official file, once an hour
 //   4. all other courses, a few subjects at a time, so each is seen about every 3 hours,
-//      with exact seat counts for full classes about twice a day
+//      with exact seat counts for full classes about twice a day, and every class's note about once a day
 import { readFileSync } from 'node:fs';
 import { fetchSeatsWithCounts, fetchSubject } from '../../scraper/concordiaHttp.mjs';
 import { recordStatuses } from '../../src/lib/seatHistory.mjs';
-import { TEST_COURSES, addChange, applyValues, countsDue, dueFollowed, dueSearches, logId, splitSearch, trackingId } from '../../src/lib/seatTracking.mjs';
+import { TEST_COURSES, addChange, applyInfo, applyValues, countsDue, dueFollowed, dueSearches, infoDue, logId, splitSearch, trackingId } from '../../src/lib/seatTracking.mjs';
 import { currentTerm, isTermOpen } from '../../src/lib/terms.mjs';
 import { connect } from '../seat-alerts/firestore.mjs';
 import { compareOfficial, readOfficial } from './official.mjs';
@@ -23,6 +23,7 @@ const COUNTS_EVERY = 28 * MINUTE;
 const OFFICIAL_EVERY = 55 * MINUTE;
 const OFFICIAL_URL = 'https://opendata.concordia.ca/datasets/sis/CU_SR_OPEN_DATA_SCHED.csv';
 const FOLLOWED_BUDGET_MS = 90 * 1000; // per run; courses that do not fit go first next time
+const INFO_PER_RUN = 150; // Classes opened only for their note. Full classes are opened for their counts anyway.
 const COUNT_PAUSE_MS = 100;
 const PAUSE_MS = 500; // One request at a time, with a rest, to go easy on Concordia.
 // Opening a class from a list of 184 took Concordia 17 seconds, but under 1 from its own course's list.
@@ -130,17 +131,19 @@ async function checkOfficialFile(state, detail, log) {
     }
 }
 
-/** Reads exact numbers for the classes that are due. Returns how many; the rest wait for the next visit. */
-async function countFullClasses(subject, { courses, readCounts }, counts, log, stopAt, countedElsewhere) {
+/** Opens the classes whose numbers or note are due. Returns how many of each; the rest wait for the next visit. */
+async function readClasses(subject, { courses, readClass }, { counts, info }, log, stopAt, countedElsewhere, infoLeft) {
     const isBig = Object.values(courses).flat().length > BIG_LIST;
-    let done = 0;
+    const done = { counted: 0, info: 0, infoOnly: 0 };
+    let planned = 0;
     let failures = 0;
     for (const [number, sections] of Object.entries(courses)) {
         const course = `${subject} ${number}`;
-        if (countedElsewhere.has(course)) continue; // every 30 minutes, see above
-        const due = sections.filter((s) => countsDue(s.status, counts[s.classNbr]));
+        const wantsCounts = (s) => !countedElsewhere.has(course) // every 30 minutes, see above
+            && countsDue(s.status, counts[s.classNbr]);
+        const due = sections.filter((s) => wantsCounts(s) || (infoDue(info[s.classNbr]) && planned++ < infoLeft));
         if (due.length === 0) continue;
-        let read = readCounts;
+        let read = readClass;
         if (isBig) {
             // One search for the whole course, made when its first class is read.
             let found;
@@ -148,19 +151,26 @@ async function countFullClasses(subject, { courses, readCounts }, counts, log, s
                 found ??= await fetchSeatsWithCounts(term, subject, number, (s) => due.some((d) => d.classNbr === s.classNbr));
                 const section = found.find((s) => s.classNbr === classNbr);
                 if (!section) throw new Error('no longer listed');
-                return section.counts;
+                return section;
             };
         }
         for (const s of due) {
             if (Date.now() >= stopAt || failures >= MAX_FAILURES) return done;
             try {
-                const values = await read(s.classNbr);
-                saveCounts(counts, s.classNbr, 'all', course, s, values, log);
-                done++;
+                const page = await read(s.classNbr);
+                if (wantsCounts(s)) {
+                    saveCounts(counts, s.classNbr, 'all', course, s, page.counts, log);
+                    done.counted++;
+                } else {
+                    done.infoOnly++;
+                }
+                const newNote = applyInfo(info, s.classNbr, page.info, page.counts);
+                if (newNote) addChange(log, [new Date().toISOString(), 'all', course, s.classNbr, s.section, 'note', ...newNote]);
+                done.info++;
                 failures = 0;
             } catch (error) {
                 failures++;
-                note(log, `Could not read the numbers for ${course} (${s.classNbr}): ${error.message}`);
+                note(log, `Could not open ${course} (${s.classNbr}): ${error.message}`);
             }
             await sleep(COUNT_PAUSE_MS);
         }
@@ -168,7 +178,7 @@ async function countFullClasses(subject, { courses, readCounts }, counts, log, s
     return done;
 }
 
-async function saveSubject(db, key, result, log, stopAt, countedElsewhere) {
+async function saveSubject(db, key, result, log, stopAt, countedElsewhere, infoLeft) {
     const { courses } = result;
     const id = trackingId(term, key);
     const saved = (await db.getTracking(id)) ?? { courses: {} };
@@ -189,9 +199,11 @@ async function saveSubject(db, key, result, log, stopAt, countedElsewhere) {
             if (old && old !== status) addChange(log, [now.toISOString(), 'all', course, s.classNbr, s.section, 'status', old, status]);
         }
     }
-    const counted = await countFullClasses(subject, result, saved.counts ??= {}, log, stopAt, countedElsewhere);
-    if (changed || counted > 0) await db.saveTracking(id, saved);
-    return counted;
+    saved.counts ??= {};
+    saved.info ??= {};
+    const read = await readClasses(subject, result, saved, log, stopAt, countedElsewhere, infoLeft);
+    if (changed || read.info > 0) await db.saveTracking(id, saved);
+    return read;
 }
 
 async function sweep(db, state, log, deadline, countedElsewhere) {
@@ -199,7 +211,7 @@ async function sweep(db, state, log, deadline, countedElsewhere) {
     const queue = dueSearches(keys, state.searches);
     let done = 0;
     let classes = 0;
-    let counted = 0;
+    const read = { counted: 0, info: 0, infoOnly: 0 };
     let failures = 0;
     while (queue.length > 0 && Date.now() < deadline && failures < MAX_FAILURES) {
         const key = queue.shift();
@@ -223,7 +235,10 @@ async function sweep(db, state, log, deadline, countedElsewhere) {
             const listMs = Date.now() - started;
             const count = Object.values(courses).reduce((sum, sections) => sum + sections.length, 0);
             // Database errors are not caught: they must turn the run red.
-            if (count > 0) counted += await saveSubject(db, key, result, log, deadline + COUNTS_EXTRA_MS, countedElsewhere);
+            if (count > 0) {
+                const more = await saveSubject(db, key, result, log, deadline + COUNTS_EXTRA_MS, countedElsewhere, INFO_PER_RUN - read.infoOnly);
+                for (const what of Object.keys(read)) read[what] += more[what];
+            }
             state.searches[key] = { at: started, classes: count, courses: Object.keys(courses).length, ms: listMs };
             classes += count;
             done++;
@@ -231,7 +246,7 @@ async function sweep(db, state, log, deadline, countedElsewhere) {
         await sleep(PAUSE_MS);
     }
     if (failures >= MAX_FAILURES) note(log, 'Concordia is slow or failing, so the rest waits for the next run');
-    note(log, `All courses: ${done} searches, ${classes} classes, ${counted} full classes counted, ${queue.length} still waiting`);
+    note(log, `All courses: ${done} searches, ${classes} classes, ${read.counted} full classes counted, ${read.info} class notes read, ${queue.length} still waiting`);
 }
 
 function practiceDatabase() {
