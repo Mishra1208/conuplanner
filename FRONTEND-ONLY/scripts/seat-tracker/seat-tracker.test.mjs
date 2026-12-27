@@ -1,7 +1,9 @@
 // Run with: npm test
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
-import { parseCourses } from '../../scraper/concordiaHttp.mjs';
+import { fetchSubject, parseCourses } from '../../scraper/concordiaHttp.mjs';
+import { connect } from '../seat-alerts/firestore.mjs';
 import { isOwner } from '../../src/lib/isOwner.mjs';
 import { applyValues, daysSince, dueSearches, summarise, toChange } from '../../src/lib/seatTracking.mjs';
 import { compareOfficial, readOfficial } from './official.mjs';
@@ -64,4 +66,24 @@ test('reads and compares the official file', () => {
     const read = (cap) => readOfficial(`${header}\n2264,COMP,232,1450,${cap},90,12,0\n2254,COMP,232,1,1,1,1,1`, '2264', ['COMP 232']);
     assert.deepEqual(Object.keys(read(140)), ['COMP 232|1450']);
     assert.match(compareOfficial(read(150), read(140), {})[1], /cap: 140 -> 150/);
+});
+
+test('asks to split a subject that is over either of Concordia\'s limits', async (t) => {
+    let page = '';
+    t.mock.method(globalThis, 'fetch', async () => new Response(page));
+    for (page of ['Your search will return over 100 classes, would you like to continue?', 'Your search will exceed the maximum limit of 300 sections.']) {
+        assert.equal(await fetchSubject('2264', 'MPER', 'UGRD'), null);
+    }
+    await assert.rejects(fetchSubject('2264', 'MPER', 'UGRD', '200'), /over 300 classes/);
+});
+
+test('retries when the database is briefly unavailable, but not on real errors', async (t) => {
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+    const answers = [200, 503, 200, 403];
+    const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('{"access_token":"x"}', { status: answers.shift() }));
+    const db = await connect('robot@example.com', privateKey);
+    await db.saveTracking('a', {});
+    assert.equal(fetchMock.mock.callCount(), 3);
+    await assert.rejects(db.saveTracking('a', {}), /HTTP 403/);
+    assert.equal(fetchMock.mock.callCount(), 4);
 });
