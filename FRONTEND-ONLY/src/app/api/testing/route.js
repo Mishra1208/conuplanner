@@ -32,14 +32,19 @@ async function overview(db) {
 async function everyClass(db) {
     const state = await db.getTracking('state');
     const keys = Object.keys(state?.searches ?? {}).filter((key) => state.searches[key].classes > 0);
+    const detail = await db.getTracking(`detail_${state?.term}`);
     const saved = await db.getManyTracking(keys.map((key) => trackingId(state.term, key)));
     return keys.flatMap((key) => Object.entries(saved[trackingId(state.term, key)]?.courses ?? {})
         .flatMap(([number, history]) => Object.entries(history.sections).map(([classNbr, section]) => {
             const { since, openings, lastOpenedAt } = summariseSection(section);
-            const counts = saved[trackingId(state.term, key)].counts?.[classNbr];
+            const course = `${key.split(' ')[0]} ${number}`;
+            const test = detail?.sections[`${course}|${classNbr}`];
+            const counts = (test && { ...test, at: detail.countsAt })
+                ?? detail?.followed?.counts[`${course}|${classNbr}`]
+                ?? saved[trackingId(state.term, key)].counts?.[classNbr];
             return {
-                course: `${key.split(' ')[0]} ${number}`, classNbr, status: section.status, since, openings, lastOpenedAt: lastOpenedAt ?? '',
-                // Exact numbers exist only for classes that have been full.
+                course, classNbr, status: section.status, since, openings, lastOpenedAt: lastOpenedAt ?? '',
+                // Exact numbers exist only for the test courses and for classes that have been full.
                 enrolled: counts?.enrolled ?? '', totalSeats: counts?.cap ?? '', waitlisted: counts?.waitlisted ?? '', waitlistSeats: counts?.waitCap ?? '',
                 numbersFrom: counts ? new Date(counts.at).toISOString() : '',
             };

@@ -3,7 +3,8 @@
 //
 // Firestore collection `seat_tracking`:
 //   state                    { searches: { [key]: { at, classes, courses, ms, split, failedAt } }, lastRun, official }
-//   detail_2264              the test courses: { countsAt, sections: { 'COMP 232|1452': { name, status, cap, ... } } }
+//   detail_2264              the test courses: { countsAt, sections: { 'COMP 232|1452': { name, status, cap, ... } },
+//                              and alerted ones: followed: { at: { 'ENGR 391': time }, counts: { 'ENGR 391|7': { at, status, cap, ... } } } }
 //   2264_COMP_UGRD_200       { courses: { '232': history as in seatHistory.mjs }, counts: { '1452': { at, status, cap, ... } } }
 //   log_2026-12-26           { changes: [[time, scope, course, class, section, what, before, after, cap?]], messages: [[time, text]] }
 import { montrealToday } from './terms.mjs';
@@ -20,6 +21,7 @@ const SWEEP_MS = (SWEEP_MINUTES - 5) * MINUTE;
 const EMPTY_MS = (24 * 60 - 5) * MINUTE;
 const RETRY_MS = 30 * MINUTE;
 const FULL_COUNTS_MS = (12 * 60 - 5) * MINUTE;
+const FOLLOWED_MS = 28 * MINUTE;
 const LEVELS = {
     UGRD: ['200', '300', '400'],
     GRAD: ['500', '600', '700', '800'],
@@ -58,11 +60,16 @@ export function dueSearches(keys, searches, now = Date.now()) {
  * Whether to read a class's exact numbers now. Full classes are read twice a day: a class with a waitlist
  * keeps saying "Closed" when a student drops, so only the numbers show it. A new status is read right away.
  */
-export function countsDue(status, known, now = Date.now()) {
+export function countsDue(status, known, now = Date.now(), every = FULL_COUNTS_MS) {
     if (status === 'Unknown') return false;
     if (known && known.status !== status) return true;
-    return status !== 'Open' && now - (known?.at ?? 0) >= FULL_COUNTS_MS;
+    return status !== 'Open' && now - (known?.at ?? 0) >= every;
 }
+
+/** Alerted courses to count now, the longest-waiting first: about every 30 minutes. */
+export const dueFollowed = (courses, countedAt, now = Date.now()) => courses
+    .filter((course) => !TEST_COURSES.includes(course) && now - (countedAt[course] ?? 0) >= FOLLOWED_MS)
+    .sort((a, b) => (countedAt[a] ?? 0) - (countedAt[b] ?? 0));
 
 /** Saves new values for a section and returns [what, before, after] for each change. The first sighting is only a baseline. */
 export function applyValues(sections, key, values) {
