@@ -1,9 +1,9 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SWEEP_MINUTES, summarise, toChange } from '@/lib/seatTracking.mjs';
+import { SWEEP_MINUTES, findDrops, summarise, toChange } from '@/lib/seatTracking.mjs';
 
-const TABS = ['Results', 'Changes', 'Test courses', 'Live log', 'Downloads'];
-const LABELS = { status: 'Status', cap: 'Seat cap', enrolled: 'Enrolled', waitCap: 'Waitlist cap', waitlisted: 'On waitlist' };
+const TABS = ['Results', 'Drops', 'Changes', 'Test courses', 'Live log', 'Downloads'];
+const LABELS = { status: 'Status', cap: 'Total seats', enrolled: 'Enrolled', waitCap: 'Waitlist cap', waitlisted: 'On waitlist' };
 const MAX_ROWS = 300;
 
 const formatTime = (time) => new Intl.DateTimeFormat('en-CA', {
@@ -48,12 +48,15 @@ export default function TestingDashboard() {
             // One day at a time keeps every answer small.
             for (const day of overview.days ?? []) logs.push(await getJson(`?day=${day}`));
             const changes = logs.flatMap((log) => log.changes.map(toChange));
+            const caps = new Map((overview.sections ?? []).map((s) => [`${s.course}|${s.classNbr}`, s.cap]));
             setData({
                 ...overview,
                 changes,
                 messages: logs.flatMap((log) => log.messages),
                 dropped: logs.reduce((sum, log) => sum + (log.dropped ?? 0), 0),
                 summary: summarise(changes),
+                // The first day's changes were saved without the class size, so use today's.
+                drops: findDrops(changes, (c) => caps.get(`${c.course}|${c.classNbr}`)),
             });
         } catch (e) {
             setError(e.message);
@@ -88,6 +91,7 @@ export default function TestingDashboard() {
                         ))}
                     </div>
                     {tab === 'Results' && <Results data={data} />}
+                    {tab === 'Drops' && <Drops drops={data.drops} />}
                     {tab === 'Changes' && <Changes changes={data.changes} />}
                     {tab === 'Test courses' && <TestCourses sections={data.sections} />}
                     {tab === 'Live log' && <LiveLog messages={data.messages} />}
@@ -99,14 +103,14 @@ export default function TestingDashboard() {
 }
 
 function Tiles({ data }) {
-    const { coverage, summary, lastRun, days } = data;
+    const { coverage, summary, lastRun, drops, changes } = data;
     const tiles = [
         ['Last check', lastRun ? formatTime(lastRun.at) : 'Not yet'],
-        ['Days recorded', days.length],
         ['Courses covered', coverage.courses.toLocaleString('en-CA')],
         ['Classes covered', coverage.classes.toLocaleString('en-CA')],
         ['Seats that opened', summary.allOpenings.toLocaleString('en-CA')],
-        ['Seat cap changes (test courses)', summary.counts.cap],
+        ['Spots freed in full classes', drops.reduce((sum, d) => sum + d.spots, 0).toLocaleString('en-CA')],
+        ['Classes given more or fewer seats', new Set(changes.filter((c) => c.what === 'cap').map((c) => c.classNbr)).size],
     ];
     return (
         <dl className="grid grid-cols-2 md:grid-cols-3 gap-3">
@@ -157,6 +161,23 @@ function Results({ data }) {
             {coverage.oldest && <p className="text-sm text-slate-500 dark:text-slate-400">All courses were last seen between {formatTime(coverage.oldest)} and now.</p>}
             {dropped > 0 && <p className="text-sm text-rose-600 dark:text-rose-400">{dropped} changes did not fit in a day&apos;s log.</p>}
         </div>
+    );
+}
+
+function Drops({ drops }) {
+    return (
+        <Section title="Spots freed in full classes">
+            <p>
+                When someone drops a full class, Concordia often still says &quot;Closed&quot; because people are on the waitlist.
+                The 10 test courses are counted about every 30 minutes, other full classes about twice a day.
+                A spot that was refilled between two checks is not seen.
+                A student who drops a lecture and its tutorial frees a spot in each.
+            </p>
+            {drops.length > MAX_ROWS && <p className="text-sm mt-2">Newest {MAX_ROWS} of {drops.length}. Download the CSV for all of them.</p>}
+            <Table head={['Seen', 'Course', 'Section', 'Enrolled', 'Spots freed', 'Full again']} rows={drops.toReversed().slice(0, MAX_ROWS).map((d) => [
+                formatTime(d.time), d.course, `${d.section} (${d.classNbr})`, `${d.before} → ${d.after} of ${d.cap}`, d.spots,
+                Number(d.after) >= d.cap ? 'Still full' : d.refilledAt ? formatTime(d.refilledAt) : 'Not yet'])} />
+        </Section>
     );
 }
 
@@ -214,6 +235,7 @@ function Downloads({ data, onError }) {
     };
     const files = [
         ['All changes', `${data.changes.length} rows`, () => downloadCsv('seat-changes', data.changes), data.changes.length === 0],
+        ['Spots freed in full classes', `${data.drops.length} rows`, () => downloadCsv('drops', data.drops.map(({ time, course, classNbr, section, before, after, cap, spots, refilledAt }) => ({ time, course, classNbr, section, enrolledBefore: before, enrolledAfter: after, totalSeats: cap, spots, fullAgainAt: refilledAt ?? '' }))), data.drops.length === 0],
         ['Test courses now', `${data.sections.length} rows`, () => downloadCsv('test-courses', data.sections), data.sections.length === 0],
         ['Live log', `${data.messages.length} rows`, () => downloadCsv('seat-log', data.messages.map(([time, text]) => ({ time, text }))), data.messages.length === 0],
         ['Every class at Concordia', busy ? 'Preparing…' : 'status and how often each one opened', downloadClasses, busy],

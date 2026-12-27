@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fetchSubject, parseCourses } from '../../scraper/concordiaHttp.mjs';
 import { connect } from '../seat-alerts/firestore.mjs';
 import { isOwner } from '../../src/lib/isOwner.mjs';
-import { applyValues, daysSince, dueSearches, summarise, toChange } from '../../src/lib/seatTracking.mjs';
+import { applyValues, countsDue, daysSince, dueSearches, findDrops, summarise, toChange } from '../../src/lib/seatTracking.mjs';
 import { compareOfficial, readOfficial } from './official.mjs';
 
 const MINUTE = 60 * 1000;
@@ -86,4 +86,25 @@ test('retries when the database is briefly unavailable, but not on real errors',
     assert.equal(fetchMock.mock.callCount(), 3);
     await assert.rejects(db.saveTracking('a', {}), /HTTP 403/);
     assert.equal(fetchMock.mock.callCount(), 4);
+});
+
+test('counts full classes twice a day, and any class right after its status changes', () => {
+    const now = Date.now();
+    const known = (hours, status) => ({ at: now - hours * 60 * MINUTE, status });
+    assert.equal(countsDue('Closed', undefined, now), true);
+    assert.equal(countsDue('Closed', known(3, 'Closed'), now), false);
+    assert.equal(countsDue('Waitlist', known(12, 'Waitlist'), now), true);
+    assert.equal(countsDue('Open', known(1, 'Closed'), now), true);
+    assert.equal(countsDue('Open', known(48, 'Open'), now), false);
+    assert.equal(countsDue('Open', undefined, now), false);
+    assert.equal(countsDue('Unknown', known(48, 'Closed'), now), false);
+});
+
+test('finds students leaving full classes, and when the class was full again', () => {
+    const change = (time, classNbr, before, after, cap) => toChange([time, 'all', 'BIOL 203', classNbr, 'EC', 'enrolled', before, after, cap]);
+    const drops = findDrops([
+        change('t1', '1', '1000', '999', '1000'), change('t2', '2', '50', '49', '60'), // the second was never full
+        change('t3', '1', '999', '1000', '1000'), change('t4', '3', '501', '500'), change('t5', '1', '1000', '997', '1000'),
+    ], () => '500');
+    assert.deepEqual(drops.map((d) => [d.time, d.spots, d.refilledAt]), [['t1', 1, 't3'], ['t4', 1, null], ['t5', 3, null]]);
 });

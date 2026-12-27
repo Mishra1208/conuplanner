@@ -163,6 +163,14 @@ export async function fetchSectionDetails(term, subject, number, classNbr) {
     };
 }
 
+/** Exact numbers from a class's own page. */
+function parseCounts(page, classNbr) {
+    const [cap, enrolled, waitCap, waitlisted] = ['ENRL_CAP', 'ENRL_TOT', 'WAIT_CAP', 'WAIT_TOT']
+        .map((name) => textById(page, `SSR_CLS_DTL_WRK_${name}`));
+    if (!page.includes(classNbr) || !/^\d+$/.test(cap)) throw new Error(`Seat counts were not available for class ${classNbr}`);
+    return { cap, enrolled: enrolled || '0', waitCap: waitCap || '0', waitlisted: waitlisted || '0' };
+}
+
 /**
  * All sections of a course, plus exact seat counts for the ones `wantsCounts(section)` picks.
  * Each count is one more request, so they are read one at a time.
@@ -173,12 +181,7 @@ export async function fetchSeatsWithCounts(term, subject, number, wantsCounts) {
     for (const [index, section] of sections.entries()) {
         if (!wantsCounts(section)) continue;
         const page = await request({ ...fields, ...hiddenFields(html), ICAction: `MTG_CLASSNAME$${index}` });
-        const [cap, enrolled, waitCap, waitlisted] = ['ENRL_CAP', 'ENRL_TOT', 'WAIT_CAP', 'WAIT_TOT']
-            .map((name) => textById(page, `SSR_CLS_DTL_WRK_${name}`));
-        if (!page.includes(section.classNbr) || !/^\d+$/.test(cap)) {
-            throw new Error(`Seat counts were not available for class ${section.classNbr}`);
-        }
-        section.counts = { cap, enrolled, waitCap: waitCap || '0', waitlisted: waitlisted || '0' };
+        section.counts = parseCounts(page, section.classNbr);
     }
     return sections;
 }
@@ -203,11 +206,12 @@ export function parseCourses(html) {
 
 /**
  * Every course of a subject in one search, e.g. ('2264', 'COMP', 'UGRD', '200').
+ * Returns { courses, readCounts }, where readCounts(classNbr) asks for one class's exact numbers.
  * Returns null when there are over 100 classes: search again one level at a time.
  */
 export async function fetchSubject(term, subject, career, level) {
     const request = createSession(SUBJECT_TIMEOUT_MS);
-    const html = await request({
+    let html = await request({
         ...hiddenFields(await request()),
         [FIELD.term]: term,
         [FIELD.subject]: subject,
@@ -220,9 +224,18 @@ export async function fetchSubject(term, subject, career, level) {
         ICAction: 'CLASS_SRCH_WRK2_SSR_PB_CLASS_SRCH',
     });
     const over300 = html.includes(OVER_300);
-    if (!over300 && !html.includes(OVER_100)) return parseCourses(html);
-    if (!level) return null;
-    if (over300) throw new Error('One level has over 300 classes, more than Concordia lists');
-    // One level alone is over 100: accept the warning and take the long page.
-    return parseCourses(await request({ ...hiddenFields(html), ICAction: '#ICSave' }, LONG_LIST_TIMEOUT_MS));
+    if (over300 || html.includes(OVER_100)) {
+        if (!level) return null;
+        if (over300) throw new Error('One level has over 300 classes, more than Concordia lists');
+        // One level alone is over 100: accept the warning and take the long page.
+        html = await request({ ...hiddenFields(html), ICAction: '#ICSave' }, LONG_LIST_TIMEOUT_MS);
+    }
+    const courses = parseCourses(html);
+    const fields = hiddenFields(html);
+    const rowOf = new Map([...html.matchAll(/<a\b[^>]*\sid="MTG_CLASS_NBR\$(\d+)"[^>]*>\s*(\d+)\s*<\/a>/g)].map(([, row, nbr]) => [nbr, row]));
+    return {
+        courses,
+        readCounts: async (classNbr) => parseCounts(
+            await request({ ...fields, ICAction: `MTG_CLASSNAME$${rowOf.get(classNbr)}` }), classNbr),
+    };
 }

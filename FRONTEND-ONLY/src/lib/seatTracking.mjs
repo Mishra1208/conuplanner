@@ -4,8 +4,8 @@
 // Firestore collection `seat_tracking`:
 //   state                    { searches: { [key]: { at, classes, courses, ms, split, failedAt } }, lastRun, official }
 //   detail_2264              the test courses: { countsAt, sections: { 'COMP 232|1452': { name, status, cap, ... } } }
-//   2264_COMP_UGRD_200       { courses: { '232': history as in seatHistory.mjs } }
-//   log_2026-12-26           { changes: [[time, scope, course, class, section, what, before, after]], messages: [[time, text]] }
+//   2264_COMP_UGRD_200       { courses: { '232': history as in seatHistory.mjs }, counts: { '1452': { at, status, cap, ... } } }
+//   log_2026-12-26           { changes: [[time, scope, course, class, section, what, before, after, cap?]], messages: [[time, text]] }
 import { montrealToday } from './terms.mjs';
 
 export const TEST_COURSES = [
@@ -19,6 +19,7 @@ export const SWEEP_MINUTES = 180;
 const SWEEP_MS = (SWEEP_MINUTES - 5) * MINUTE;
 const EMPTY_MS = (24 * 60 - 5) * MINUTE;
 const RETRY_MS = 30 * MINUTE;
+const FULL_COUNTS_MS = (12 * 60 - 5) * MINUTE;
 const LEVELS = {
     UGRD: ['200', '300', '400'],
     GRAD: ['500', '600', '700', '800'],
@@ -53,6 +54,16 @@ export function dueSearches(keys, searches, now = Date.now()) {
         .sort((a, b) => waited(b) - waited(a));
 }
 
+/**
+ * Whether to read a class's exact numbers now. Full classes are read twice a day: a class with a waitlist
+ * keeps saying "Closed" when a student drops, so only the numbers show it. A new status is read right away.
+ */
+export function countsDue(status, known, now = Date.now()) {
+    if (status === 'Unknown') return false;
+    if (known && known.status !== status) return true;
+    return status !== 'Open' && now - (known?.at ?? 0) >= FULL_COUNTS_MS;
+}
+
 /** Saves new values for a section and returns [what, before, after] for each change. The first sighting is only a baseline. */
 export function applyValues(sections, key, values) {
     const known = sections[key] ??= {};
@@ -70,8 +81,8 @@ export function addChange(log, change) {
     else log.dropped = (log.dropped ?? 0) + 1;
 }
 
-export const toChange = ([time, scope, course, classNbr, section, what, before, after]) => (
-    { time, scope, course, classNbr, section, what, before, after });
+export const toChange = ([time, scope, course, classNbr, section, what, before, after, cap]) => (
+    { time, scope, course, classNbr, section, what, before, after, cap });
 
 /** Every time a section opened, with how long it stayed open (null while still open). */
 export function findOpenings(changes) {
@@ -89,6 +100,30 @@ export function findOpenings(changes) {
             minutes: change.closedAt && Math.round((new Date(change.closedAt) - new Date(change.time)) / MINUTE),
         })))
         .sort((a, b) => a.time.localeCompare(b.time));
+}
+
+/**
+ * Every time spots were freed in a full class, and when it was seen full again (null if not yet).
+ * Shows the net difference between two checks: a drop refilled in between is not seen.
+ */
+export function findDrops(changes, capOf = () => undefined) {
+    const drops = [];
+    const waiting = new Map(); // class -> its drops that are not refilled yet
+    for (const change of changes) {
+        if (change.what !== 'enrolled') continue;
+        const cap = Number(change.cap ?? capOf(change));
+        const [before, after] = [Number(change.before), Number(change.after)];
+        const key = `${change.course}|${change.classNbr}`;
+        if (after >= cap) {
+            for (const drop of waiting.get(key) ?? []) drop.refilledAt = change.time;
+            waiting.delete(key);
+        }
+        if (before < cap || after >= before) continue;
+        const drop = { ...change, cap, spots: before - after, refilledAt: null };
+        drops.push(drop);
+        if (after < cap) waiting.set(key, [...(waiting.get(key) ?? []), drop]);
+    }
+    return drops;
 }
 
 /**
