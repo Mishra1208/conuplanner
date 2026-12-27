@@ -4,6 +4,7 @@
 const SEARCH_URL = 'https://campus.concordia.ca/psc/pscsprd/EMPLOYEE/SA/c/CU_EXT.CU_CLASS_SEARCH.GBL';
 const REQUEST_TIMEOUT_MS = 20000;
 const SUBJECT_TIMEOUT_MS = 45000; // Whole subjects take up to about 20 seconds.
+const LONG_LIST_TIMEOUT_MS = 180000; // Lists over 100 classes: 184 took 116 seconds.
 const MAX_REDIRECTS = 5;
 
 const FIELD = {
@@ -16,7 +17,8 @@ const FIELD = {
 
 const STATUS_BY_ICON = { OPEN_ICN: 'Open', WAITLIST_ICN: 'Waitlist', CLOSED_ICN: 'Closed' };
 const NO_RESULTS = 'The search returns no results';
-const TOO_MANY = 'Your search will return over 100 classes';
+const OVER_100 = 'Your search will return over 100 classes'; // can be accepted
+const OVER_300 = 'Your search will exceed the maximum limit'; // cannot
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
@@ -54,7 +56,7 @@ function hiddenFields(html) {
 
 function createSession(timeoutMs = REQUEST_TIMEOUT_MS) {
     const cookies = new Map();
-    return async function request(body) {
+    return async function request(body, limitMs = timeoutMs) {
         let url = SEARCH_URL;
         let payload = body && new URLSearchParams(body);
         for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -63,7 +65,7 @@ function createSession(timeoutMs = REQUEST_TIMEOUT_MS) {
                 body: payload,
                 redirect: 'manual',
                 cache: 'no-store',
-                signal: AbortSignal.timeout(timeoutMs),
+                signal: AbortSignal.timeout(limitMs),
                 headers: {
                     'User-Agent': 'Mozilla/5.0',
                     Cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; '),
@@ -217,8 +219,10 @@ export async function fetchSubject(term, subject, career, level) {
         }),
         ICAction: 'CLASS_SRCH_WRK2_SSR_PB_CLASS_SRCH',
     });
-    if (!html.includes(TOO_MANY)) return parseCourses(html);
+    const over300 = html.includes(OVER_300);
+    if (!over300 && !html.includes(OVER_100)) return parseCourses(html);
     if (!level) return null;
+    if (over300) throw new Error('One level has over 300 classes, more than Concordia lists');
     // One level alone is over 100: accept the warning and take the long page.
-    return parseCourses(await request({ ...hiddenFields(html), ICAction: '#ICSave' }));
+    return parseCourses(await request({ ...hiddenFields(html), ICAction: '#ICSave' }, LONG_LIST_TIMEOUT_MS));
 }

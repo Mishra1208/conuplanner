@@ -6,6 +6,7 @@ const DOCUMENTS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/datab
 const COLLECTION = 'seat_alerts';
 const HISTORY = 'seat_history';
 const TRACKING = 'seat_tracking';
+const ATTEMPTS = 3;
 
 async function getAccessToken(clientEmail, privateKey) {
     const encode = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -32,11 +33,17 @@ async function getAccessToken(clientEmail, privateKey) {
 export async function connect(clientEmail, privateKey) {
     const token = await getAccessToken(clientEmail, privateKey.replace(/\\n/g, '\n'));
     const call = async (path, method, body) => {
-        const res = await fetch(`${DOCUMENTS}${path}`, {
-            method,
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-            body: body && JSON.stringify(body),
-        });
+        let res;
+        // Google is sometimes unavailable for a moment (HTTP 503). Every call here is safe to repeat.
+        for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+            res = await fetch(`${DOCUMENTS}${path}`, {
+                method,
+                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: body && JSON.stringify(body),
+            });
+            if (res.status < 500 || attempt === ATTEMPTS) break;
+            await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+        }
         if (res.status === 404 && method === 'GET') return null;
         if (!res.ok) throw new Error(`Firestore ${method} failed (HTTP ${res.status})`);
         return res.json();
