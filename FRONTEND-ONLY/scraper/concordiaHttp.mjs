@@ -172,7 +172,22 @@ function parseCounts(page, classNbr) {
 }
 
 /**
- * All sections of a course, plus exact seat counts for the ones `wantsCounts(section)` picks.
+ * The rest of a class's own page: its note, e.g. "This section is reserved for SOEN students only.",
+ * and the other courses that share the class. The seat counts of a shared class are for all of them together.
+ */
+export function parseInfo(page) {
+    const shared = [];
+    for (let i = 0; textById(page, `CLASS_NAME$${i}`); i++) {
+        const name = textById(page, `CLASS_NAME$${i}`).match(/^([A-Z]+ \w+)-.*\((\d+)\)$/); // "LOYC 240-EC LEC (4696)"
+        if (!name) continue; // never worth losing the seat counts for
+        const count = (what) => textById(page, `DERIVED_CLS_CMB_${what}_TOT$${i}`) || '0';
+        shared.push({ course: name[1], classNbr: name[2], enrolled: count('ENRL'), waitlisted: count('WAIT') });
+    }
+    return { note: textById(page, 'DERIVED_CLSRCH_SSR_CLASSNOTE_LONG'), shared };
+}
+
+/**
+ * All sections of a course, plus exact seat counts and class info for the ones `wantsCounts(section)` picks.
  * Each count is one more request, so they are read one at a time.
  */
 export async function fetchSeatsWithCounts(term, subject, number, wantsCounts) {
@@ -182,6 +197,7 @@ export async function fetchSeatsWithCounts(term, subject, number, wantsCounts) {
         if (!wantsCounts(section)) continue;
         const page = await request({ ...fields, ...hiddenFields(html), ICAction: `MTG_CLASSNAME$${index}` });
         section.counts = parseCounts(page, section.classNbr);
+        section.info = parseInfo(page);
     }
     return sections;
 }
@@ -206,7 +222,7 @@ export function parseCourses(html) {
 
 /**
  * Every course of a subject in one search, e.g. ('2264', 'COMP', 'UGRD', '200').
- * Returns { courses, readCounts }, where readCounts(classNbr) asks for one class's exact numbers.
+ * Returns { courses, readClass }, where readClass(classNbr) asks for one class's { counts, info }.
  * Returns null when there are over 100 classes: search again one level at a time.
  */
 export async function fetchSubject(term, subject, career, level) {
@@ -235,7 +251,9 @@ export async function fetchSubject(term, subject, career, level) {
     const rowOf = new Map([...html.matchAll(/<a\b[^>]*\sid="MTG_CLASS_NBR\$(\d+)"[^>]*>\s*(\d+)\s*<\/a>/g)].map(([, row, nbr]) => [nbr, row]));
     return {
         courses,
-        readCounts: async (classNbr) => parseCounts(
-            await request({ ...fields, ICAction: `MTG_CLASSNAME$${rowOf.get(classNbr)}` }), classNbr),
+        readClass: async (classNbr) => {
+            const page = await request({ ...fields, ICAction: `MTG_CLASSNAME$${rowOf.get(classNbr)}` });
+            return { counts: parseCounts(page, classNbr), info: parseInfo(page) };
+        },
     };
 }

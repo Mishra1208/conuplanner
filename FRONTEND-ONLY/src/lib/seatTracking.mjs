@@ -5,7 +5,9 @@
 //   state                    { searches: { [key]: { at, classes, courses, ms, split, failedAt } }, lastRun, official }
 //   detail_2264              the test courses: { countsAt, sections: { 'COMP 232|1452': { name, status, cap, ... } },
 //                              and alerted ones: followed: { at: { 'ENGR 391': time }, counts: { 'ENGR 391|7': { at, status, cap, ... } } } }
-//   2264_COMP_UGRD_200       { courses: { '232': history as in seatHistory.mjs }, counts: { '1452': { at, status, cap, ... } } }
+//   2264_COMP_UGRD_200       { courses: { '232': history as in seatHistory.mjs }, counts: { '1452': { at, status, cap, ... } },
+//                              info: { '1452': { at, note, shared: [{ course, classNbr, enrolled, waitlisted }], was?: [{ note, until }],
+//                              numbers: [[time, enrolled, cap, waitlisted, waitCap]] } } } a line whenever a daily look finds new numbers
 //   log_2026-12-26           { changes: [[time, scope, course, class, section, what, before, after, cap?]], messages: [[time, text]] }
 import { montrealToday } from './terms.mjs';
 
@@ -22,6 +24,8 @@ const EMPTY_MS = (24 * 60 - 5) * MINUTE;
 const RETRY_MS = 30 * MINUTE;
 const FULL_COUNTS_MS = (12 * 60 - 5) * MINUTE;
 const FOLLOWED_MS = 28 * MINUTE;
+const INFO_MS = (24 * 60 - 5) * MINUTE;
+const MAX_LOGGED_NOTE = 300; // the full text stays with the class
 const LEVELS = {
     UGRD: ['200', '300', '400'],
     GRAD: ['500', '600', '700', '800'],
@@ -64,6 +68,24 @@ export function countsDue(status, known, now = Date.now(), every = FULL_COUNTS_M
     if (status === 'Unknown') return false;
     if (known && known.status !== status) return true;
     return status !== 'Open' && now - (known?.at ?? 0) >= every;
+}
+
+/** Whether to read a class's note and shared classes now: about once a day. */
+export const infoDue = (known, now = Date.now()) => now - (known?.at ?? 0) >= INFO_MS;
+
+/**
+ * Saves a class's info. The numbers also cover classes that say "Open": when seats reserved for a program
+ * are released, their waitlists empty. Returns [before, after] if its note changed, else null. The first sighting is only a baseline.
+ */
+export function applyInfo(infos, classNbr, { note, shared }, counts, now = Date.now()) {
+    const known = infos[classNbr];
+    const changed = known !== undefined && known.note !== note;
+    const was = changed ? [...(known.was ?? []), { note: known.note, until: now }] : known?.was;
+    const latest = [counts.enrolled, counts.cap, counts.waitlisted, counts.waitCap];
+    const numbers = known?.numbers ?? [];
+    const isNew = latest.some((value, i) => value !== numbers.at(-1)?.[i + 1]);
+    infos[classNbr] = { at: now, note, shared, numbers: isNew ? [...numbers, [now, ...latest]] : numbers, ...(was && { was }) };
+    return changed ? [known.note, note].map((text) => text.slice(0, MAX_LOGGED_NOTE)) : null;
 }
 
 /** Alerted courses to count now, the longest-waiting first: about every 30 minutes. */

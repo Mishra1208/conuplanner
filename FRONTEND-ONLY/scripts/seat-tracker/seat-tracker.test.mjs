@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
-import { fetchSubject, parseCourses } from '../../scraper/concordiaHttp.mjs';
+import { fetchSubject, parseCourses, parseInfo } from '../../scraper/concordiaHttp.mjs';
 import { connect } from '../seat-alerts/firestore.mjs';
 import { isOwner } from '../../src/lib/isOwner.mjs';
-import { applyValues, countsDue, daysSince, dueFollowed, dueSearches, findDrops, summarise, toChange } from '../../src/lib/seatTracking.mjs';
+import { applyInfo, applyValues, countsDue, daysSince, dueFollowed, dueSearches, findDrops, infoDue, summarise, toChange } from '../../src/lib/seatTracking.mjs';
 import { compareOfficial, readOfficial } from './official.mjs';
 
 const MINUTE = 60 * 1000;
@@ -114,4 +114,32 @@ test('finds students leaving full classes, and when the class was full again', (
         change('t3', '1', '999', '1000', '1000'), change('t4', '3', '501', '500'), change('t5', '1', '1000', '997', '1000'),
     ], () => '500');
     assert.deepEqual(drops.map((d) => [d.time, d.spots, d.refilledAt]), [['t1', 1, 't3'], ['t4', 1, null], ['t5', 3, null]]);
+});
+
+test('reads a class note and the courses that share the class', () => {
+    const page = `<span id='DERIVED_CLSRCH_SSR_CLASSNOTE_LONG' >This section is reserved for SOEN students only.</span>
+<span id='CLASS_NAME$0' >LOYC 240-EC
+LEC (4696)</span><span id='DERIVED_CLS_CMB_ENRL_TOT$0' >200</span><span id='DERIVED_CLS_CMB_WAIT_TOT$0' >60</span>
+<span id='CLASS_NAME$1' >something new</span>`;
+    assert.deepEqual(parseInfo(page), {
+        note: 'This section is reserved for SOEN students only.',
+        shared: [{ course: 'LOYC 240', classNbr: '4696', enrolled: '200', waitlisted: '60' }],
+    });
+    assert.deepEqual(parseInfo('<p>No notes</p>'), { note: '', shared: [] });
+});
+
+test('notices when a class note changes, and keeps the old one', () => {
+    const now = Date.now();
+    const infos = {};
+    const counts = { enrolled: '47', cap: '120', waitlisted: '7', waitCap: '9' };
+    const reserved = { note: 'Reserved for SOEN students only.', shared: [] };
+    assert.equal(applyInfo(infos, '1478', reserved, counts, now), null); // first sighting
+    assert.equal(applyInfo(infos, '1478', reserved, counts, now + 1), null);
+    assert.deepEqual(applyInfo(infos, '1478', { note: '', shared: [] }, counts, now + 2), ['Reserved for SOEN students only.', '']);
+    assert.equal(applyInfo(infos, '1478', { note: '', shared: [] }, { ...counts, enrolled: '54', waitlisted: '0' }, now + 3), null);
+    assert.deepEqual(infos['1478'].was, [{ note: 'Reserved for SOEN students only.', until: now + 2 }]);
+    assert.deepEqual(infos['1478'].numbers, [[now, '47', '120', '7', '9'], [now + 3, '54', '120', '0', '9']]); // only when they change
+    assert.equal(infoDue(undefined, now), true);
+    assert.equal(infoDue({ at: now - 23 * 60 * MINUTE }, now), false);
+    assert.equal(infoDue({ at: now - 24 * 60 * MINUTE }, now), true);
 });
