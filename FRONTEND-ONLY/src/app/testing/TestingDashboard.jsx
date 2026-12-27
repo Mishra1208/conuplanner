@@ -169,7 +169,8 @@ function Drops({ drops }) {
         <Section title="Spots freed in full classes">
             <p>
                 When someone drops a full class, Concordia often still says &quot;Closed&quot; because people are on the waitlist.
-                The 10 test courses are counted about every 30 minutes, other full classes about twice a day.
+                The 10 test courses and the courses students set alerts for are counted about every 30 minutes,
+                other full classes about twice a day.
                 A spot that was refilled between two checks is not seen.
                 A student who drops a lecture and its tutorial frees a spot in each.
             </p>

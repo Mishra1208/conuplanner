@@ -6,13 +6,14 @@
 //
 // Each run:
 //   1. the 10 test courses: status every run, exact seat counts every 30 minutes
-//   2. Concordia's official file, once an hour
-//   3. all other courses, a few subjects at a time, so each is seen about every 3 hours,
+//   2. courses students set alerts for: exact counts of their full classes about every 30 minutes
+//   3. Concordia's official file, once an hour
+//   4. all other courses, a few subjects at a time, so each is seen about every 3 hours,
 //      with exact seat counts for full classes about twice a day
 import { readFileSync } from 'node:fs';
 import { fetchSeatsWithCounts, fetchSubject } from '../../scraper/concordiaHttp.mjs';
 import { recordStatuses } from '../../src/lib/seatHistory.mjs';
-import { TEST_COURSES, addChange, applyValues, countsDue, dueSearches, logId, splitSearch, trackingId } from '../../src/lib/seatTracking.mjs';
+import { TEST_COURSES, addChange, applyValues, countsDue, dueFollowed, dueSearches, logId, splitSearch, trackingId } from '../../src/lib/seatTracking.mjs';
 import { currentTerm, isTermOpen } from '../../src/lib/terms.mjs';
 import { connect } from '../seat-alerts/firestore.mjs';
 import { compareOfficial, readOfficial } from './official.mjs';
@@ -21,6 +22,7 @@ const MINUTE = 60 * 1000;
 const COUNTS_EVERY = 28 * MINUTE;
 const OFFICIAL_EVERY = 55 * MINUTE;
 const OFFICIAL_URL = 'https://opendata.concordia.ca/datasets/sis/CU_SR_OPEN_DATA_SCHED.csv';
+const FOLLOWED_BUDGET_MS = 90 * 1000; // per run; courses that do not fit go first next time
 const COUNT_PAUSE_MS = 100;
 const PAUSE_MS = 500; // One request at a time, with a rest, to go easy on Concordia.
 // Opening a class from a list of 184 took Concordia 17 seconds, but under 1 from its own course's list.
@@ -69,6 +71,42 @@ async function checkTestCourses(detail, log) {
     note(log, `Test courses: ${sectionsSeen} sections${allCounts ? ' with seat counts' : ''}, ${changed} changes, ${failed} failed`);
 }
 
+/** Saves a full class's numbers and logs what changed since the last count. */
+function saveCounts(counts, key, scope, course, section, values, log) {
+    for (const [what, before, after] of applyValues(counts, key, values)) {
+        addChange(log, [new Date().toISOString(), scope, course, section.classNbr, section.section, what, before, after, values.cap]);
+    }
+    Object.assign(counts[key], { at: Date.now(), status: section.status });
+}
+
+async function countFollowed(followedCourses, detail, log) {
+    const { at, counts } = detail.followed ??= { at: {}, counts: {} };
+    const stopAt = Date.now() + FOLLOWED_BUDGET_MS;
+    const queue = dueFollowed(followedCourses, at);
+    let counted = 0;
+    let failures = 0;
+    let done = 0;
+    for (const course of queue) {
+        if (Date.now() >= stopAt || failures >= MAX_FAILURES) break;
+        const keyOf = (s) => `${course}|${s.classNbr}`;
+        try {
+            const sections = await fetchSeatsWithCounts(term, ...course.split(' '), (s) => countsDue(s.status, counts[keyOf(s)], Date.now(), 0));
+            for (const s of sections.filter((section) => section.counts)) {
+                saveCounts(counts, keyOf(s), 'alert', course, s, s.counts, log);
+                counted++;
+            }
+            at[course] = Date.now();
+            done++;
+            failures = 0;
+        } catch (error) {
+            failures++;
+            note(log, `Could not count ${course}: ${error.message}`);
+        }
+        await sleep(PAUSE_MS);
+    }
+    if (queue.length > 0) note(log, `Alerted courses: ${counted} full classes counted in ${done} courses, ${queue.length - done} still waiting`);
+}
+
 async function checkOfficialFile(state, detail, log) {
     const official = state.official ??= { tries: 0, answers: 0 };
     if (Date.now() - (official.triedAt ?? 0) < OFFICIAL_EVERY) return;
@@ -93,13 +131,13 @@ async function checkOfficialFile(state, detail, log) {
 }
 
 /** Reads exact numbers for the classes that are due. Returns how many; the rest wait for the next visit. */
-async function countFullClasses(subject, { courses, readCounts }, counts, log, stopAt) {
+async function countFullClasses(subject, { courses, readCounts }, counts, log, stopAt, countedElsewhere) {
     const isBig = Object.values(courses).flat().length > BIG_LIST;
     let done = 0;
     let failures = 0;
     for (const [number, sections] of Object.entries(courses)) {
         const course = `${subject} ${number}`;
-        if (TEST_COURSES.includes(course)) continue; // already counted every 30 minutes
+        if (countedElsewhere.has(course)) continue; // every 30 minutes, see above
         const due = sections.filter((s) => countsDue(s.status, counts[s.classNbr]));
         if (due.length === 0) continue;
         let read = readCounts;
@@ -117,10 +155,7 @@ async function countFullClasses(subject, { courses, readCounts }, counts, log, s
             if (Date.now() >= stopAt || failures >= MAX_FAILURES) return done;
             try {
                 const values = await read(s.classNbr);
-                for (const [what, before, after] of applyValues(counts, s.classNbr, values)) {
-                    addChange(log, [new Date().toISOString(), 'all', course, s.classNbr, s.section, what, before, after, values.cap]);
-                }
-                Object.assign(counts[s.classNbr], { at: Date.now(), status: s.status });
+                saveCounts(counts, s.classNbr, 'all', course, s, values, log);
                 done++;
                 failures = 0;
             } catch (error) {
@@ -133,7 +168,7 @@ async function countFullClasses(subject, { courses, readCounts }, counts, log, s
     return done;
 }
 
-async function saveSubject(db, key, result, log, stopAt) {
+async function saveSubject(db, key, result, log, stopAt, countedElsewhere) {
     const { courses } = result;
     const id = trackingId(term, key);
     const saved = (await db.getTracking(id)) ?? { courses: {} };
@@ -154,12 +189,12 @@ async function saveSubject(db, key, result, log, stopAt) {
             if (old && old !== status) addChange(log, [now.toISOString(), 'all', course, s.classNbr, s.section, 'status', old, status]);
         }
     }
-    const counted = await countFullClasses(subject, result, saved.counts ??= {}, log, stopAt);
+    const counted = await countFullClasses(subject, result, saved.counts ??= {}, log, stopAt, countedElsewhere);
     if (changed || counted > 0) await db.saveTracking(id, saved);
     return counted;
 }
 
-async function sweep(db, state, log, deadline) {
+async function sweep(db, state, log, deadline, countedElsewhere) {
     const keys = JSON.parse(readFileSync(new URL('./searches.json', import.meta.url), 'utf8'));
     const queue = dueSearches(keys, state.searches);
     let done = 0;
@@ -188,7 +223,7 @@ async function sweep(db, state, log, deadline) {
             const listMs = Date.now() - started;
             const count = Object.values(courses).reduce((sum, sections) => sum + sections.length, 0);
             // Database errors are not caught: they must turn the run red.
-            if (count > 0) counted += await saveSubject(db, key, result, log, deadline + COUNTS_EXTRA_MS);
+            if (count > 0) counted += await saveSubject(db, key, result, log, deadline + COUNTS_EXTRA_MS, countedElsewhere);
             state.searches[key] = { at: started, classes: count, courses: Object.keys(courses).length, ms: listMs };
             classes += count;
             done++;
@@ -202,6 +237,7 @@ async function sweep(db, state, log, deadline) {
 function practiceDatabase() {
     const documents = {};
     return {
+        listHistory: async () => new Map([[`${term}_ENGR_391`], [`${term}_MECH_371`], [`${term}_PSYC_443`]]),
         getTracking: async (id) => documents[id] ?? null,
         saveTracking: async (id, data) => { documents[id] = structuredClone(data); },
     };
@@ -218,12 +254,15 @@ async function main() {
         (await db.getTracking(detailId)) ?? { sections: {} },
         (await db.getTracking(today)) ?? { changes: [], messages: [] },
     ];
+    // Seat history has one entry per course that students set alerts for, and no student data.
+    const followed = [...(await db.listHistory([term])).keys()].map((id) => id.split('_').slice(1).join(' '));
     if (state.term !== term) Object.assign(state, { term, searches: {} });
 
     try {
         await checkTestCourses(detail, log);
+        await countFollowed(followed, detail, log);
         await checkOfficialFile(state, detail, log);
-        await sweep(db, state, log, started + budgetMs);
+        await sweep(db, state, log, started + budgetMs, new Set([...TEST_COURSES, ...followed]));
     } finally {
         state.lastRun = { at: started, seconds: Math.round((Date.now() - started) / 1000) };
         // The log goes first: it is the only copy of what changed.

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fetchSubject, parseCourses } from '../../scraper/concordiaHttp.mjs';
 import { connect } from '../seat-alerts/firestore.mjs';
 import { isOwner } from '../../src/lib/isOwner.mjs';
-import { applyValues, countsDue, daysSince, dueSearches, findDrops, summarise, toChange } from '../../src/lib/seatTracking.mjs';
+import { applyValues, countsDue, daysSince, dueFollowed, dueSearches, findDrops, summarise, toChange } from '../../src/lib/seatTracking.mjs';
 import { compareOfficial, readOfficial } from './official.mjs';
 
 const MINUTE = 60 * 1000;
@@ -98,6 +98,13 @@ test('counts full classes twice a day, and any class right after its status chan
     assert.equal(countsDue('Open', known(48, 'Open'), now), false);
     assert.equal(countsDue('Open', undefined, now), false);
     assert.equal(countsDue('Unknown', known(48, 'Closed'), now), false);
+    assert.equal(countsDue('Closed', known(0, 'Closed'), now, 0), true); // alerted courses decide per course
+});
+
+test('counts alerted courses about every 30 minutes, longest-waiting first', () => {
+    const now = Date.now();
+    const at = { 'ENGR 391': now - 30 * MINUTE, 'MECH 371': now - 10 * MINUTE, 'CHEM 206': now - 50 * MINUTE };
+    assert.deepEqual(dueFollowed(['ENGR 391', 'MECH 371', 'CHEM 206', 'INST 250', 'AERO 290'], at, now), ['AERO 290', 'CHEM 206', 'ENGR 391']);
 });
 
 test('finds students leaving full classes, and when the class was full again', () => {
