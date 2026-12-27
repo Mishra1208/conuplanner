@@ -23,6 +23,8 @@ const OFFICIAL_EVERY = 55 * MINUTE;
 const OFFICIAL_URL = 'https://opendata.concordia.ca/datasets/sis/CU_SR_OPEN_DATA_SCHED.csv';
 const COUNT_PAUSE_MS = 100;
 const PAUSE_MS = 500; // One request at a time, with a rest, to go easy on Concordia.
+// Opening a class from a list of 184 took Concordia 17 seconds, but under 1 from its own course's list.
+const BIG_LIST = 80;
 const MAX_FAILURES = 3; // In a row: Concordia is struggling, so leave it alone until the next run.
 const dryRun = process.argv.includes('--dry-run');
 const budgetMs = Number(process.env.SWEEP_SECONDS ?? 240) * 1000;
@@ -92,28 +94,41 @@ async function checkOfficialFile(state, detail, log) {
 
 /** Reads exact numbers for the classes that are due. Returns how many; the rest wait for the next visit. */
 async function countFullClasses(subject, { courses, readCounts }, counts, log, stopAt) {
-    const due = Object.entries(courses)
-        .map(([number, sections]) => [`${subject} ${number}`, sections])
-        .filter(([course]) => !TEST_COURSES.includes(course)) // already counted every 30 minutes
-        .flatMap(([course, sections]) => sections.map((s) => ({ ...s, course })))
-        .filter((s) => countsDue(s.status, counts[s.classNbr]));
+    const isBig = Object.values(courses).flat().length > BIG_LIST;
     let done = 0;
     let failures = 0;
-    for (const s of due) {
-        if (Date.now() >= stopAt || failures >= MAX_FAILURES) break;
-        try {
-            const values = await readCounts(s.classNbr);
-            for (const [what, before, after] of applyValues(counts, s.classNbr, values)) {
-                addChange(log, [new Date().toISOString(), 'all', s.course, s.classNbr, s.section, what, before, after, values.cap]);
-            }
-            Object.assign(counts[s.classNbr], { at: Date.now(), status: s.status });
-            done++;
-            failures = 0;
-        } catch (error) {
-            failures++;
-            note(log, `Could not read the numbers for ${s.course} (${s.classNbr}): ${error.message}`);
+    for (const [number, sections] of Object.entries(courses)) {
+        const course = `${subject} ${number}`;
+        if (TEST_COURSES.includes(course)) continue; // already counted every 30 minutes
+        const due = sections.filter((s) => countsDue(s.status, counts[s.classNbr]));
+        if (due.length === 0) continue;
+        let read = readCounts;
+        if (isBig) {
+            // One search for the whole course, made when its first class is read.
+            let found;
+            read = async (classNbr) => {
+                found ??= await fetchSeatsWithCounts(term, subject, number, (s) => due.some((d) => d.classNbr === s.classNbr));
+                const section = found.find((s) => s.classNbr === classNbr);
+                if (!section) throw new Error('no longer listed');
+                return section.counts;
+            };
         }
-        await sleep(COUNT_PAUSE_MS);
+        for (const s of due) {
+            if (Date.now() >= stopAt || failures >= MAX_FAILURES) return done;
+            try {
+                const values = await read(s.classNbr);
+                for (const [what, before, after] of applyValues(counts, s.classNbr, values)) {
+                    addChange(log, [new Date().toISOString(), 'all', course, s.classNbr, s.section, what, before, after, values.cap]);
+                }
+                Object.assign(counts[s.classNbr], { at: Date.now(), status: s.status });
+                done++;
+                failures = 0;
+            } catch (error) {
+                failures++;
+                note(log, `Could not read the numbers for ${course} (${s.classNbr}): ${error.message}`);
+            }
+            await sleep(COUNT_PAUSE_MS);
+        }
     }
     return done;
 }
