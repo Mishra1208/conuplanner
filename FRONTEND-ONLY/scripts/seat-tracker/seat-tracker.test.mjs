@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fetchSubject, parseCourses, parseInfo } from '../../scraper/concordiaHttp.mjs';
 import { connect } from '../seat-alerts/firestore.mjs';
 import { isOwner } from '../../src/lib/isOwner.mjs';
-import { applyInfo, applyValues, countsDue, daysSince, dueFollowed, dueSearches, findDrops, infoDue, summarise, toChange } from '../../src/lib/seatTracking.mjs';
+import { RESERVED_COURSES, TEST_COURSES, applyInfo, applyValues, countsDue, daysSince, dueFollowed, dueSearches, findDrops, infoDue, summarise, toChange } from '../../src/lib/seatTracking.mjs';
 import { compareOfficial, readOfficial } from './official.mjs';
 
 const MINUTE = 60 * 1000;
@@ -105,6 +105,12 @@ test('counts alerted courses about every 30 minutes, longest-waiting first', () 
     const now = Date.now();
     const at = { 'ENGR 391': now - 30 * MINUTE, 'MECH 371': now - 10 * MINUTE, 'CHEM 206': now - 50 * MINUTE };
     assert.deepEqual(dueFollowed(['ENGR 391', 'MECH 371', 'CHEM 206', 'INST 250', 'AERO 290'], at, now), ['AERO 290', 'CHEM 206', 'ENGR 391']);
+});
+
+test('counts every reserved course about every 30 minutes', () => {
+    assert.deepEqual(RESERVED_COURSES.filter((course) => TEST_COURSES.includes(course) || !/^[A-Z]{4} \d{3}$/.test(course)), []);
+    const now = Date.now();
+    assert.deepEqual(dueFollowed(RESERVED_COURSES, { 'ENGR 245': now - 10 * MINUTE }, now), RESERVED_COURSES.filter((course) => course !== 'ENGR 245'));
 });
 
 test('finds students leaving full classes, and when the class was full again', () => {
