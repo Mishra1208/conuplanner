@@ -8,7 +8,7 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test scripts/seat-alerts/ scripts/seat-tracker/",
+    "test": "node --test scripts/seat-alerts/ scripts/seat-tracker/ scripts/pathfinder/",
     "generate-index": "node scripts/generateCourseIndex.cjs",
     "build:index": "node scripts/generateCourseIndex.cjs"
   },
