@@ -7,7 +7,19 @@ const seq = (text) => Object.fromEntries(text.trim().split('\n').map((line) => {
   return [term, rest.split(' ').map((w) => (/^[A-Z]+$/.test(w) ? ((subject = w), null) : /^\d/.test(w) ? `${subject} ${w}` : w)).filter(Boolean)];
 }));
 
+// John Molson worksheets print one sample first year, "Term 1" and "Term 2". Every core course runs in both terms.
+const firstYear = (one, two) => ({ F: seq(`1F: COMM ${one}\n1W: COMM ${two}`), W: seq(`1W: COMM ${one}\n1F: COMM ${two}`) });
+const ACCO = firstYear('205 211 213 214 216', '217 219 221 226 316');
+const TECH = firstYear('205 211 213 214 216', '217 219 225 226 316');
+const FINA = firstYear('205 211 213 214 219 221', '216 217 223 226 309 316');
+const MANA = firstYear('205 211 213 214 219', '216 217 227 229 316');
+
 export const SEQUENCES = {
+  accountancy: ACCO, 'accountancy-honours': ACCO, btm: TECH, analytics: TECH, finance: FINA, hrm: MANA, management: MANA,
+  // Honours students start in the major and apply later, and the honours worksheets are a year older, so both follow the major.
+  'finance-honours': FINA, 'management-honours': MANA,
+  economics: firstYear('205 211 213 214 216', '219 221 223 225 316'), ib: firstYear('205 211 213 214 216', '217 219 221 227 316'),
+  marketing: firstYear('205 211 213 214 219', '216 217 223 226 316'), supply: firstYear('205 211 213 214 216', '217 219 223 225 316'),
   cs: { F: seq(`
     1F: COMP 232 248 general general general
     1W: COMP 228 233 249 ENCS 282 general

@@ -1,8 +1,14 @@
 // Changes to the student's profile. Every function returns a new profile.
 import { DEFAULT_PROFILE, assumedCourses, groupsFor, officialPace, requirements } from './planner.mjs';
-import { getProgram } from './programs.mjs';
+import { secondOf } from './jmsb.mjs';
+import { getProgram, isJmsb } from './programs.mjs';
 import { canChoose, course } from './rules.mjs';
 
+const OLD_MINORS = {
+  'btm-minor': 'm-btm', 'economics-minor': 'm-economics', 'finance-minor': 'm-finance', 'hrm-minor': 'm-hrm', 'international-business-minor': 'm-ib', 'management-minor': 'm-management',
+  'marketing-minor': 'm-marketing', 'supply-chain-minor': 'm-supply', 'standalone-minors-minor-assurance': 'm-assurance', 'standalone-minors-minor-entrepreneurship': 'm-entrepreneurship',
+  'standalone-minors-minor-is-audit': 'm-audit', 'standalone-minors-minor-real-estate': 'm-estate',
+};
 const without = (list, code) => list.filter((c) => c !== code);
 const codesIn = (profile) => requirements(profile, profile.info).items.filter((i) => i.code).map((i) => i.code);
 
@@ -20,8 +26,18 @@ export function setEntry(profile, entry) {
   return defaults({ ...profile, entry, choices, at: {} });
 }
 
+// Adds a minor or a second major to a JMSB major, or takes it away with ''.
+export function setSecond(profile, second) {
+  const choices = Object.fromEntries(Object.entries(profile.choices).filter(([g]) => !g.startsWith('2-') && g !== 'shared'));
+  // SCOM 492 needs BANA 450, so it is picked here as well.
+  if (second === 'supply' && profile.programId !== 'analytics') choices['2-elec'] = ['BANA 450'];
+  return { ...profile, second, choices, at: {}, hold: null };
+}
+
 // Chemical Engineering needs CHEM 206 for CHEM 221, so it is the sensible natural science choice.
 function defaults(profile) {
+  // SCOM 492 is required and needs BANA 450, which the calendar lists only as an elective.
+  if (profile.programId === 'supply' && !profile.choices.elec) return { ...profile, choices: { ...profile.choices, elec: ['BANA 450'] } };
   if (profile.programId !== 'chemical' || profile.entry === 'regular' || profile.choices['ecp-science']) return profile;
   return { ...profile, choices: { ...profile.choices, 'ecp-science': ['CHEM 206'] } };
 }
@@ -50,7 +66,7 @@ export function setStatus(profile, code, status) {
 // The elective group with room that accepts this course, or null.
 export function groupFor(profile, code) {
   const { groups, items } = requirements(profile, profile.info);
-  const taken = items.filter((i) => i.code).map((i) => i.code);
+  const taken = items.filter((i) => i.code && !(i.code === code && i.group === 'letter')).map((i) => i.code);
   const fits = groups.filter((g) => !g.req && g.id !== 'letter' && g.need - g.have > 0.24 && canChoose(g, code, taken, profile.choices[g.id] ?? []).ok);
   return (fits.find((g) => g.from) ?? fits.find((g) => g.rule !== 'advisor') ?? null)?.id ?? null;
 }
@@ -75,7 +91,12 @@ export function applyLetter(profile, rows) {
     const inPlan = codesIn(profile).includes(code);
     if (kind === 'must') {
       profile = setStatus(profile, code, 'plan');
-      if (!inPlan) profile = { ...profile, info: remember(profile, code, facts), letter: [...profile.letter, code] };
+      if (!inPlan) {
+        profile = { ...profile, info: remember(profile, code, facts), letter: [...profile.letter, code] };
+        // JMSB lets a CEGEP student take a missing course inside the 90 credits, as an elective (calendar 61.20).
+        const inside = isJmsb(getProgram(profile.programId)) ? groupFor(profile, code) : null;
+        if (inside) profile = choose(profile, inside, code, facts);
+      }
     } else if (kind === 'credit' || kind === 'exempt') {
       // Kept even when we already assume the course, in case the student switches to ECP afterwards.
       if (!inPlan && !assumed) {
@@ -93,6 +114,7 @@ const OLD_IDS = {
   'cs-general': 'cs', building: 'building', chemical: 'chemical', civil: 'civil', 'computer-eng': 'computer', 'computer-science-minor': 'cs-minor',
   'cs-computation-arts': 'cs-arts', cybersecurity: 'cyber-bsc', 'cs-data-science': 'cs-data', 'cs-health': 'cs-health', 'cybersecurity-eng': 'cyber-eng',
   'elec-eng': 'electrical', 'indu-eng': 'industrial', 'mech-eng': 'mechanical', 'cert-sci-tech': 'cert', soen: 'software',
+  accountancy: 'accountancy', btm: 'btm', economics: 'economics', finance: 'finance', hrm: 'hrm', 'international-business': 'ib', management: 'management', marketing: 'marketing', 'supply-chain': 'supply',
 };
 
 // Opens a saved plan. Returns null when it cannot be used; `old` marks one from the previous Pathfinder.
@@ -108,6 +130,8 @@ export function openSaved(saved, fallbackStart) {
   const season = { Winter: 'W', Summer: 'S', Fall: 'F' }[saved.startTerm] ?? 'F';
   let profile = setProgram(newProfile(`${saved.startYear || Number(fallbackStart.slice(0, 4))}${season}`), id);
   if (saved.includeMathProfile && getProgram(id).entry) profile = setEntry(profile, 'ecp');
+  const minor = OLD_MINORS[saved.selectedMinorId];
+  if (minor && secondOf({ second: minor }, getProgram(id))) profile = setSecond(profile, minor);
   for (const code of Object.values(saved.electiveChoices ?? {})) {
     if (typeof code !== 'string' || codesIn(profile).includes(code)) continue;
     const group = groupFor(profile, code);

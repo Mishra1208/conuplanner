@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeftRight, CalendarDays, CalendarOff, Check, ChevronDown, FileDown, MoreHorizontal, Plus, Printer, RotateCcw, Save, Settings2 } from 'lucide-react';
+import { FACULTIES } from '@/lib/pathfinder/faculties.mjs';
+import { secondLabel, secondOf } from '@/lib/pathfinder/jmsb.mjs';
 import { getProgram } from '@/lib/pathfinder/programs.mjs';
 import { termName } from '@/lib/pathfinder/planner.mjs';
 import { isMoved, moveOptions, resetMoves } from '@/lib/pathfinder/move.mjs';
@@ -79,8 +81,10 @@ function byYear(terms) {
   return years;
 }
 
-export default function PlanView({ profile, plan, message, save, signedIn, onChange, onOpen, onChoose, onSwap, onMove, onDrop, onAdd, onEdit, onReport, onPapers }) {
+export default function PlanView({ faculty, profile, plan, message, save, signedIn, onChange, onOpen, onChoose, onSwap, onMove, onDrop, onAdd, onEdit, onReport, onPapers }) {
   const program = getProgram(profile.programId);
+  const second = secondOf(profile, program);
+  const { papers, tips } = FACULTIES[faculty];
   const terms = plan.terms.filter((t) => t.items.length || t.skipped);
   const percent = Math.min(100, Math.round((plan.done / plan.total) * 100));
   const taken = plan.items.filter((i) => i.status !== 'plan');
@@ -89,7 +93,7 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
     onChange({ ...profile, added, skip: [...profile.skip, key] }, null, `${termName(key)} is off.${moved ? ` ${moved.join(', ')} removed.` : ''}`);
   };
   const minimum = plan.groups.filter((g) => g.min && g.need - g.have < 0.25 && (profile.choices[g.id] ?? []).filter((c) => g.min.of.includes(c)).length < g.min.n);
-  const requisites = plan.missing.filter((m) => m.kind === 'pre' || m.kind === 'co');
+  const requisites = plan.missing.filter((m) => m.kind === 'pre' || m.kind === 'co' || m.kind === 'earn');
   const add = (code) => { const r = addCourse(profile, code); onChange(r.profile, code, `${code} added to your plan.`); };
   const official = plan.official && plan.official.same >= plan.official.of / 2 ? plan.official : null;
   const kinds = new Map(plan.groups.map((g) => [g.id, kindOf(g)]));
@@ -103,7 +107,7 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight !text-inherit sm:text-4xl">{program.name}</h1>
-            <p className="mt-1 text-sm text-white/80 print:text-slate-600">{[program.degree, program.option, entry].filter(Boolean).join(', ')}</p>
+            <p className="mt-1 text-sm text-white/80 print:text-slate-600">{[program.degree, program.option, secondLabel(second), entry].filter(Boolean).join(', ')}</p>
           </div>
           <div className="flex flex-wrap gap-2 print:hidden">
             {[['Edit answers', Settings2, onEdit], ['Print', Printer, () => window.print()]].map(([label, Icon, run]) => (
@@ -149,7 +153,7 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
         </div>
         <button type="button" onClick={onPapers} className="flex w-full shrink-0 items-center gap-3 rounded-xl bg-burgundy px-4 py-3 text-left text-white shadow-sm hover:bg-[#7a1d2f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy dark:focus-visible:outline-white sm:w-[17rem]">
           <FileDown size={24} className="shrink-0" />
-          <span><span className="block font-bold leading-tight">Official PDFs</span><span className="mt-0.5 block text-[0.8125rem] text-white/85">Sequences and requirements</span></span>
+          <span><span className="block font-bold leading-tight">Official PDFs</span><span className="mt-0.5 block text-[0.8125rem] text-white/85">{papers}</span></span>
         </button>
       </div>
 
@@ -203,8 +207,8 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
           </section>
           {official && (
             <section>
-              <h2 className="text-xl font-extrabold tracking-tight">Concordia’s sequence</h2>
-              <p className={`mt-2 leading-relaxed ${muted}`}>{official.moved.length ? `${official.same} of ${official.of} required courses are` : `All ${official.of} required courses are`} in the term Concordia recommends{profile.entry !== 'regular' && ', after your extra first year'}.</p>
+              <h2 className="text-xl font-extrabold tracking-tight">{faculty === 'jmsb' ? 'Concordia’s first year' : 'Concordia’s sequence'}</h2>
+              <p className={`mt-2 leading-relaxed ${muted}`}>{official.moved.length ? `${official.same} of ${official.of} ${faculty === 'jmsb' ? 'first-year' : 'required'} courses are` : `All ${official.of} ${faculty === 'jmsb' ? 'first-year' : 'required'} courses are`} in the term Concordia {faculty === 'jmsb' ? 'suggests' : 'recommends'}{profile.entry !== 'regular' && ', after your extra first year'}.</p>
               {official.moved.length > 0 && (
                 <details className="group mt-2">
                   <summary className="flex cursor-pointer list-none items-center gap-1 font-medium [&::-webkit-details-marker]:hidden">See what differs<ChevronDown size={15} className="transition-transform group-open:rotate-180" /></summary>
@@ -225,8 +229,8 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
             <summary className="flex cursor-pointer list-none items-center justify-between text-xl font-extrabold tracking-tight [&::-webkit-details-marker]:hidden">Good to know<ChevronDown size={18} className="transition-transform group-open:rotate-180" /></summary>
             <ul className={`mt-3 space-y-2.5 leading-relaxed ${muted}`}>
               {plan.assumed.length > 0 && <li>We assume you already have {plan.assumed.join(', ')}. If you still need any of them, use Edit answers.</li>}
-              <li>A 200-level course needs C- or higher before you take what it opens.</li>
-              <li>Finish all required 200-level courses before any 400-level course.</li>
+              {program.about && <li>{program.about}</li>}
+              {tips.map((t) => <li key={t}>{t}</li>)}
               {program.degree === 'BEng' && <li>The final-year project runs over Fall and Winter.</li>}
               <li>Terms offered come from program guides and past schedules.</li>
               <li>In co-op? Take your work terms off, and follow your co-op sequence.</li>

@@ -47,6 +47,7 @@ export default function ElectivePicker({ profile, plan, box, groupId, done, onCh
     <Dialog title={group.name} subtitle={left > 0 ? `${left} credits left to choose` : 'These credits are already filled'} onClose={onClose}
       footer={left > 0 && <Button look="quiet" onClick={transfer}>I already have credit for all {left}</Button>}>
       {group.rule && <p className={`mb-3 text-sm ${muted}`}>{RULE_TEXT[group.rule]}</p>}
+      {group.note && <p className={`mb-3 text-sm ${muted}`}>{group.note}</p>}
       {group.min && <p className={`mb-3 text-sm ${muted}`}>At least {group.min.n} must be INDU courses, and at most one can come from the other list.</p>}
       <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by code or name" aria-label="Search courses" className={field} />
       <ul className="mt-3 divide-y divide-slate-200 dark:divide-white/10">

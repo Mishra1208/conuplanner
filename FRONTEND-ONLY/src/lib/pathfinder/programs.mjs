@@ -4,6 +4,8 @@
 // `alt` = a required course and the one the calendar accepts in its place,
 // `spill` = extra credits taken here also count as general electives.
 // scripts/pathfinder/ checks that every program adds up exactly.
+import { JMSB_ENTRY, JMSB_PROGRAMS } from './jmsb.mjs';
+
 const list = (s) => s.split(', ');
 
 const CS_ELECTIVES = list('COMP 326, COMP 333, COMP 339, COMP 345, COMP 353, COMP 361, COMP 367, COMP 371, COMP 376, COMP 425, COMP 426, COMP 428, COMP 432, COMP 433, COMP 438, COMP 442, COMP 444, COMP 445, COMP 451, COMP 465, COMP 472, COMP 473, COMP 474, COMP 475, COMP 476, COMP 477, COMP 478, COMP 479, COMP 490, COMP 492, COMP 495, COMP 498, COMP 499, ENGR 490, SOEN 287, SOEN 321, SOEN 331, SOEN 357, SOEN 387, SOEN 422, SOEN 423, SOEN 471, SOEN 487');
@@ -151,6 +153,7 @@ const outside = (rule) => ({ id: 'ecp-outside', name: 'Electives from outside Gi
 
 export const ENTRY = {
   ecp: {
+    jmsb: JMSB_ENTRY.ecp,
     eng: ENG,
     cs: [maths, GENED6, outside('ecp')],
     data: [maths, GENED6, outside('ecpdata')],
@@ -159,6 +162,7 @@ export const ENTRY = {
     health: HEALTH,
   },
   mature: {
+    jmsb: JMSB_ENTRY.mature,
     eng: ENG,
     cs: [maths, GENED6, { id: 'ecp-outside', name: 'Mature Entry electives', cr: 3, rule: 'advisor' }],
     data: [maths, GENED6, { id: 'ecp-outside', name: 'Mature Entry electives', cr: 3, rule: 'advisor' }],
@@ -168,5 +172,6 @@ export const ENTRY = {
   },
 };
 
-export const getProgram = (id) => PROGRAMS.find((p) => p.id === id);
+export const getProgram = (id) => PROGRAMS.find((p) => p.id === id) ?? JMSB_PROGRAMS.find((p) => p.id === id);
+export const isJmsb = (program) => program?.faculty === 'jmsb';
 export const programLabel = (p) => `${p.name} (${p.degree})${p.option ? `, ${p.option}` : ''}`;
