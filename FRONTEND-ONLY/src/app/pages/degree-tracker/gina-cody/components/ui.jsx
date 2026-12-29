@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Leaf, Snowflake, Sun, X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 
 export const card = 'rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-neutral-900';
 export const muted = 'text-slate-600 dark:text-slate-400';
@@ -13,17 +13,13 @@ export const Select = ({ className = '', ...props }) => (
   </span>
 );
 
-// One look per season and per kind of course, used on every step.
-export const SEASONS = {
-  F: { name: 'Fall', month: 'September', Icon: Leaf, tile: 'bg-orange-700 text-white', on: 'border-orange-700 bg-orange-700 text-white' },
-  W: { name: 'Winter', month: 'January', Icon: Snowflake, tile: 'bg-sky-700 text-white', on: 'border-sky-700 bg-sky-700 text-white' },
-  S: { name: 'Summer', month: 'May', Icon: Sun, tile: 'bg-yellow-400 text-slate-900', on: 'border-yellow-400 bg-yellow-400 text-slate-900' },
-};
+export const SEASONS = { F: { name: 'Fall', month: 'September' }, W: { name: 'Winter', month: 'January' }, S: { name: 'Summer', month: 'May' } };
+// One soft tag colour per kind of course, used on every step.
 export const KINDS = {
-  core: { name: 'Required', plate: 'bg-burgundy text-white', dot: 'bg-burgundy dark:bg-rose-500' },
-  first: { name: 'Extra first year', plate: 'bg-amber-200 text-amber-950', dot: 'bg-amber-400' },
-  list: { name: 'Program elective', plate: 'bg-indigo-600 text-white', dot: 'bg-indigo-600 dark:bg-indigo-400' },
-  open: { name: 'Free elective', plate: 'bg-teal-700 text-white', dot: 'bg-teal-700 dark:bg-teal-400' },
+  core: { name: 'Required', tag: 'bg-[#f7e8eb] text-[#7d1c2f] dark:bg-[#4a1a26] dark:text-[#f6c9d2]' },
+  first: { name: 'Extra first year', tag: 'bg-[#f5eed9] text-[#624a10] dark:bg-[#3d3216] dark:text-[#eddca9]' },
+  list: { name: 'Program elective', tag: 'bg-[#e5edf6] text-[#234a75] dark:bg-[#1b324c] dark:text-[#bfd6f0]' },
+  open: { name: 'Free elective', tag: 'bg-[#e6f0e9] text-[#285a3b] dark:bg-[#1c3a28] dark:text-[#bde0c9]' },
 };
 export const kindOf = (group) => (!group ? 'open' : group.id === 'letter' || group.ecp ? 'first' : group.req ? 'core' : group.from ? 'list' : 'open');
 

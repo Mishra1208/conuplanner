@@ -12,6 +12,7 @@ import BugReport from './components/BugReport';
 import CourseDialog from './components/CourseDialog';
 import ElectivePicker from './components/ElectivePicker';
 import MoveDialog, { moveMessage } from './components/MoveDialog';
+import PapersDialog from './components/PapersDialog';
 import PlanView from './components/PlanView';
 import ProfileStep from './components/ProfileStep';
 import ProgramStep from './components/ProgramStep';
@@ -86,8 +87,8 @@ export default function GinaCodyPathfinder() {
   const drop = (key, result) => change(result.profile, key, moveMessage(plan.items.find((i) => i.key === key)?.code ?? 'Your elective', result));
 
   return (
-    <div className="pathfinder min-h-screen bg-slate-50 text-slate-900 dark:bg-black dark:text-white print:bg-white">
-      <style>{'@media print { header, footer, nav { display: none !important; } body * { visibility: hidden; } .pathfinder, .pathfinder * { visibility: visible; } @page { margin: 12mm; } }'}</style>
+    <div className="pathfinder min-h-screen bg-white text-slate-900 dark:bg-black dark:text-white print:bg-white">
+      <style>{'.pathfinder, .pathfinder :is(h1, h2, h3) { font-family: var(--font-jakarta), sans-serif; } @media print { header, footer, nav { display: none !important; } body * { visibility: hidden; } .pathfinder, .pathfinder * { visibility: visible; } @page { margin: 12mm; } }'}</style>
       <div className="mx-auto max-w-6xl px-4 pb-28 pt-8 sm:px-6 print:p-0">
         <div className="mb-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-b border-slate-200 pb-4 dark:border-white/10 print:hidden">
           <Link href="/pages/degree-tracker" className={`inline-flex min-h-10 items-center gap-1.5 text-sm font-medium hover:text-burgundy dark:hover:text-rose-300 ${muted}`}><ArrowLeft size={15} />All faculties</Link>
@@ -127,7 +128,7 @@ export default function GinaCodyPathfinder() {
         {step === 'plan' && plan && (
           <PlanView profile={profile} plan={plan} message={message} signedIn={!!user} save={{ status: saveStatus, run: save }} onChange={change}
             onOpen={(code) => setDialog({ type: 'course', code })} onSwap={swap} onMove={move} onDrop={drop} onChoose={(group, box) => setDialog({ type: 'choose', group, box })} onAdd={(term) => setDialog({ type: 'add', term })}
-            onEdit={() => go('profile')} onReport={() => setDialog({ type: 'report' })} />
+            onEdit={() => go('profile')} onReport={() => setDialog({ type: 'report' })} onPapers={() => setDialog({ type: 'papers' })} />
         )}
       </div>
 
@@ -143,6 +144,7 @@ export default function GinaCodyPathfinder() {
       {dialog?.type === 'move' && plan && <MoveDialog key={dialog.key} profile={profile} plan={plan} itemKey={dialog.key} onChange={change} onSwap={swap} onClose={close} />}
       {dialog?.type === 'swap' && plan && <SwapDialog key={dialog.code} profile={profile} plan={plan} code={dialog.code} onChange={change} onMove={move} onClose={close} />}
       {dialog?.type === 'add' && plan && <AddCourse profile={profile} plan={plan} term={dialog.term} onChange={change} onClose={close} />}
+      {dialog?.type === 'papers' && <PapersDialog program={program} entry={profile.entry} onClose={close} />}
       {dialog?.type === 'report' && <BugReport program={programLabel(program)} entry={profile.entry} onClose={close} />}
       {dialog?.type === 'forget' && (
         <Dialog title="Delete your saved plan?" onClose={close} footer={<><Button look="quiet" onClick={close}>Keep it</Button><Button look="primary" onClick={forget}>Delete plan</Button></>}>

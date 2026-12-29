@@ -59,12 +59,11 @@ export default function ProfileStep({ profile, years, onChange, onChoose, onBack
           <fieldset>
             <legend className="text-base font-semibold">First term</legend>
             <div className="mt-2 grid gap-3 sm:grid-cols-3">
-              {Object.entries(SEASONS).map(([key, { name, month, Icon, tile, on }]) => (
-                <label key={key} className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-burgundy sm:flex-col sm:items-start sm:p-4 ${season === key ? on : 'border-slate-200 hover:border-slate-400 dark:border-white/10 dark:hover:border-white/40'}`}>
+              {Object.entries(SEASONS).map(([key, { name, month }]) => (
+                <label key={key} className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-burgundy ${season === key ? 'border-burgundy bg-burgundy text-white' : 'border-slate-300 hover:border-slate-500 dark:border-white/15 dark:hover:border-white/40'}`}>
                   <input type="radio" name="season" className="sr-only" checked={season === key} onChange={() => move(year + key)} />
-                  <span className="flex items-center justify-between sm:w-full"><span className={`grid h-11 w-11 place-items-center rounded-xl ${season === key ? 'bg-white/25' : tile}`}><Icon size={24} /></span>{season === key && <Check size={22} strokeWidth={3} className="hidden sm:block" />}</span>
-                  <span className="flex-1"><span className="block text-xl font-extrabold leading-tight tracking-tight">{name}</span><span className={`block text-sm ${season === key ? '' : muted}`}>Starts in {month}</span></span>
-                  {season === key && <Check size={22} strokeWidth={3} className="sm:hidden" />}
+                  <span><span className="block text-xl font-bold leading-tight tracking-tight">{name}</span><span className={`mt-0.5 block text-sm ${season === key ? 'text-white/85' : muted}`}>Starts in {month}</span></span>
+                  {season === key && <Check size={20} strokeWidth={2.5} className="shrink-0" />}
                 </label>
               ))}
             </div>
