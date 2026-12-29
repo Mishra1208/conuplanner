@@ -1,6 +1,7 @@
 // Gina Cody programs, 2026-27 undergraduate calendar (sections 71.20 to 71.110).
 // A group is either a fixed list of required courses (`req`) or credits the student chooses:
 // `from` = allowed courses, `rule` = see rules.mjs, `max`/`min` = limits printed in the calendar,
+// `alt` = a required course and the one the calendar accepts in its place,
 // `spill` = extra credits taken here also count as general electives.
 // scripts/pathfinder/ checks that every program adds up exactly.
 const list = (s) => s.split(', ');
@@ -98,7 +99,7 @@ export const PROGRAMS = [
     { id: 'core', name: 'Computer science core', cr: 33, req: list('COMP 228, COMP 232, COMP 248, COMP 249, COMP 335, COMP 346, COMP 348, COMP 352, COMP 354, MAST 221') },
     { id: 'comp', name: 'Writing and professional skills', cr: 6, req: list('ENCS 282, ENCS 393') },
     { id: 'data', name: 'Data science courses', cr: 16, req: list('COMP 353, COMP 432, COMP 433, SOEN 471') },
-    { id: 'mathcore', name: 'Mathematics and statistics core', cr: 18, req: list('MAST 218, MAST 234, MAST 333, MAST 334, MAST 387, STAT 280') },
+    { id: 'mathcore', name: 'Mathematics and statistics core', cr: 18, req: list('MAST 218, MAST 234, MAST 333, COMP 361, MAST 387, STAT 280'), alt: { 'COMP 361': 'MAST 334' } },
     { id: 'cselec', name: 'Computer science electives', cr: 6, from: [...CS_ELECTIVES, ...list('MAST 324')], spill: 'general' },
     { id: 'general', name: 'General electives', cr: 11, rule: 'general' },
   ] },

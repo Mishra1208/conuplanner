@@ -1,5 +1,5 @@
 // Changes to the student's profile. Every function returns a new profile.
-import { DEFAULT_PROFILE, assumedCourses, groupsFor, requirements } from './planner.mjs';
+import { DEFAULT_PROFILE, assumedCourses, groupsFor, officialPace, requirements } from './planner.mjs';
 import { getProgram } from './programs.mjs';
 import { canChoose, course } from './rules.mjs';
 
@@ -11,13 +11,13 @@ export const newProfile = (start) => ({ ...structuredClone(DEFAULT_PROFILE), inf
 export function setProgram(profile, programId) {
   if (profile.programId === programId) return profile;
   const program = getProgram(programId);
-  const next = { ...newProfile(profile.start), programId, entry: program.entry ? profile.entry : 'regular', summer: profile.summer, cap: program.degree === 'BEng' ? 16.5 : 15 };
+  const next = { ...newProfile(profile.start), programId, entry: program.entry ? profile.entry : 'regular', summer: profile.summer, cap: officialPace(programId) };
   return defaults(next);
 }
 
 export function setEntry(profile, entry) {
   const choices = Object.fromEntries(Object.entries(profile.choices).filter(([g]) => !g.startsWith('ecp-')));
-  return defaults({ ...profile, entry, choices });
+  return defaults({ ...profile, entry, choices, at: {} });
 }
 
 // Chemical Engineering needs CHEM 206 for CHEM 221, so it is the sensible natural science choice.
@@ -35,7 +35,8 @@ export function choose(profile, groupId, code, facts) {
 export function removeCourse(profile, code) {
   const strip = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, without(v, code)]).filter(([, v]) => v.length));
   const { [code]: _, ...notBefore } = profile.notBefore;
-  return { ...profile, choices: strip(profile.choices), added: strip(profile.added), letter: without(profile.letter, code), done: without(profile.done, code), exempt: without(profile.exempt, code), notBefore };
+  const { [code]: __, ...at } = profile.at ?? {};
+  return { ...profile, choices: strip(profile.choices), added: strip(profile.added), letter: without(profile.letter, code), done: without(profile.done, code), exempt: without(profile.exempt, code), notBefore, at };
 }
 
 export function setStatus(profile, code, status) {

@@ -1,6 +1,7 @@
 // Builds a term-by-term plan. Pure functions: no React, no network, no dates read from the clock.
 import COURSES from './courses.json' with { type: 'json' };
 import { ENTRY, getProgram } from './programs.mjs';
+import { SEQUENCES, officialTerms } from './sequences.mjs';
 
 const SEASONS = ['W', 'S', 'F'];
 const SEASON_NAME = { W: 'Winter', S: 'Summer', F: 'Fall' };
@@ -10,7 +11,7 @@ const EPS = 0.001;
 
 export const DEFAULT_PROFILE = {
   v: 2, programId: '', entry: 'regular', start: '', cap: 15, summer: 'needed',
-  done: [], exempt: [], letter: [], choices: {}, notBefore: {}, skip: [], added: {},
+  done: [], exempt: [], letter: [], choices: {}, notBefore: {}, at: {}, hold: null, alt: [], skip: [], added: {},
 };
 
 export const termName = (key) => `${SEASON_NAME[key[4]]} ${key.slice(0, 4)}`;
@@ -26,7 +27,21 @@ export function groupsFor(profile) {
   const program = getProgram(profile.programId);
   if (!program) return [];
   const extra = program.entry && profile.entry !== 'regular' ? ENTRY[profile.entry]?.[program.entry] ?? [] : [];
-  return [...extra.map((g) => ({ ...g, ecp: true })), ...program.groups];
+  const used = (code) => profile.alt?.includes(code) || profile.done.includes(code) || profile.exempt.includes(code);
+  const groups = program.groups.map((g) => (g.alt ? { ...g, req: g.req.map((c) => (g.alt[c] && used(g.alt[c]) ? g.alt[c] : c)) } : g));
+  return [...extra.map((g) => ({ ...g, ecp: true })), ...groups];
+}
+
+// The heaviest Fall or Winter term in Concordia's own sequence, so the default pace can follow it.
+export function officialPace(programId) {
+  const terms = Object.entries(SEQUENCES[programId]?.F ?? {}).filter(([k]) => k[1] !== 'S');
+  let carry = 0;
+  const loads = terms.map(([, codes]) => {
+    const cr = carry + codes.reduce((a, c) => a + (COURSES[c] ? (COURSES[c].two ? COURSES[c].c / 2 : COURSES[c].c) : 3), 0);
+    carry = codes.reduce((a, c) => a + (COURSES[c]?.two ? COURSES[c].c / 2 : 0), 0);
+    return cr;
+  });
+  return Math.min(18, Math.max(16, Math.ceil(Math.max(0, ...loads) * 2) / 2));
 }
 
 // Courses Concordia expects a regular student to arrive with.
@@ -171,9 +186,22 @@ export function buildPlan(profile, info = {}) {
   const cap = Math.min(profile.cap, 19);
   const needed = todo.reduce((a, i) => a + i.cr, 0);
   const already = items.filter((i) => i.status === 'done' && i.counts && !i.ecp).reduce((a, i) => a + i.cr, 0);
-  const run = (soft, seed) => {
+  // Where Concordia's own sequence puts each course. Extra first-year credits come a year earlier.
+  const target = new Map();
+  const shift = groupsFor(profile).some((g) => g.ecp) ? 1 : 0;
+  const official = officialTerms(profile.programId, `${Number(profile.start.slice(0, 4)) + shift}${profile.start[4]}`);
+  if (official) for (const [key, codes] of Object.entries(official.terms)) for (const c of codes) {
+    const i = byCode.get(c) ?? todo.find((x) => x.group === c && !target.has(x) && (x.slot || x.chosen));
+    if (i) target.set(i, key);
+  }
+  const fresh = !todo.some((i) => i.fixed) && !items.some((i) => i.status !== 'plan' && !i.ecp);
+  // After a swap, what came later stays later, so the terms the student already saw do not change.
+  const swapped = profile.hold && Object.keys(profile.at ?? {}).length > 0;
+  const held = (i) => swapped && (i.slot || profile.hold.keys.includes(i.key));
+  const run = (soft, seed, follow) => {
     const rnd = random(seed);
-    const order = todo.map((i) => [i, height.get(i) * (seed ? 0.85 + rnd() * 0.3 : 1) + (i.slot ? 0 : 0.2)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+    const rank = (i) => (i.ecp || i.group === 'letter' ? 0 : target.has(i) ? termIndex(target.get(i)) : 1e6);
+    const order = follow ? [...todo].sort((a, b) => rank(a) - rank(b) || height.get(b) - height.get(a)) : todo.map((i) => [i, height.get(i) * (seed ? 0.85 + rnd() * 0.3 : 1) + (i.slot ? 0 : 0.2)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
     const placed = new Map(); // item -> index of the term in which it is finished
     const terms = [];
     let key = profile.start, left = todo.length, credits = already, idle = 0;
@@ -185,11 +213,14 @@ export function buildPlan(profile, info = {}) {
       for (const [i, cr] of carry[key] ?? []) { term.items.push({ item: i, cr, part: 2 }); term.cr += cr; }
       const capstone = () => term.items.some((x) => x.item.two);
       const limit = () => {
-        let l = season === 'S' ? (profile.summer === 'full' ? Math.min(cap, 12) : profile.summer === 'light' || t === 0 ? Math.min(cap, 6) : 8) : Math.min(soft, cap);
+        let l = season === 'S' ? (profile.summer === 'full' ? Math.min(cap, 14) : profile.summer === 'light' || t === 0 ? Math.min(cap, 6) : 8) : Math.min(soft, cap);
         const c = term.items.filter((x) => x.item.two).reduce((a, x) => a + x.cr, 0);
         if (c) l = Math.min(l, CAPSTONE_LOAD + c);
         return Math.min(l, FULL_LOAD[season]);
       };
+      // A swap may go a little over the pace the student picked, never over the calendar limits.
+      const pinned = (i) => profile.at?.[i.key] === key;
+      const hardLimit = () => (season === 'S' ? Math.max(limit(), 8) : Math.min(FULL_LOAD[season], ...term.items.filter((x) => x.item.two).slice(0, 1).map(() => CAPSTONE_LOAD + term.items.filter((x) => x.item.two).reduce((a, x) => a + x.cr, 0))));
       const before = (c) => { const i = byCode.get(c); return placed.has(i) && placed.get(i) < t; };
       const start = credits;
       const ready = (i) => {
@@ -197,9 +228,13 @@ export function buildPlan(profile, info = {}) {
         if (i.fixed) return i.fixed === key;
         const nb = profile.notBefore[i.key];
         if (nb && termIndex(key) < termIndex(nb)) return false;
+        const at = profile.at?.[i.key];
+        if (follow === 'terms' && !at && target.has(i) && termIndex(key) < termIndex(target.get(i))) return false;
+        if (at && termIndex(key) < termIndex(at)) return false;
+        if (!at && held(i) && termIndex(key) <= termIndex(profile.hold.after)) return false;
         if (season === 'S') {
           if (i.two || (i.slot && !/F?W?S/.test(i.terms) && i.terms)) return false;
-          if (profile.summer === 'needed' && t > 0 && i.terms !== 'S') return false;
+          if (profile.summer === 'needed' && t > 0 && i.terms !== 'S' && !pinned(i)) return false;
         }
         if (i.terms && !i.terms.includes(season)) return false;
         if (!i.terms && season === 'S' && i.code) return false;
@@ -218,11 +253,12 @@ export function buildPlan(profile, info = {}) {
         placed.set(i, i.two ? t + 1 : t);
         term.items.push({ item: i, cr, part: i.two ? 1 : 0 }); term.cr += cr;
         for (const o of co.get(i)) if (!o.some((c) => placed.has(byCode.get(c))) && !o.some((c) => add(byCode.get(c), [...trail, i]))) return undo();
-        if (!i.fixed && term.cr > limit() + EPS) return undo();
+        if (!i.fixed && term.cr > (pinned(i) ? hardLimit() : limit()) + EPS) return undo();
         return true;
       };
       if (!skipped) {
         for (const i of order) if (i.fixed === key && !placed.has(i)) add(i);
+        for (const i of order) if (pinned(i) && !placed.has(i)) add(i);
         for (let again = true; again;) { again = false; for (const i of order) if (!placed.has(i) && !i.fixed && add(i)) again = true; }
       }
       const now = term.items.filter((x) => x.part !== 2);
@@ -239,17 +275,33 @@ export function buildPlan(profile, info = {}) {
     const loads = terms.filter((x) => x.key[4] !== 'S' && x.items.length).map((x) => x.cr);
     const mean = loads.reduce((a, b) => a + b, 0) / (loads.length || 1);
     const spread = loads.reduce((a, b) => a + (b - mean) ** 2, 0);
-    return { terms, stuck: todo.filter((i) => !placed.has(i)), score: todo.filter((i) => !placed.has(i)).length * 1e6 + terms.length * 1e3 + spread };
+    let same = 0;
+    for (const x of terms) for (const y of x.items) if (y.part !== 2 && target.get(y.item) === x.key) same += 1;
+    return { terms, same, stuck: todo.filter((i) => !placed.has(i)), score: todo.filter((i) => !placed.has(i)).length * 1e6 + terms.length * 1e3 + spread };
   };
 
   let best = null;
   const softs = [cap, cap - 1, cap - 2, cap - 3].filter((s) => s >= 6 || s === cap);
   for (const soft of softs) for (let seed = 0; seed < 14; seed++) { const r = run(soft, seed ? seed * 7919 : 0); if (!best || r.score < best.score - EPS) best = r; }
 
+  // Concordia's own order wins whenever it finishes just as early.
+  if (target.size) {
+    const tries = [];
+    for (const follow of fresh ? ['terms', 'order'] : ['order']) for (const soft of softs) tries.push(run(soft, 0, follow));
+    const good = tries.filter((r) => r.stuck.length <= best.stuck.length && r.terms.length <= best.terms.length);
+    good.sort((a, b) => (fresh ? b.same - a.same : 0) || a.score - b.score);
+    if (good.length) best = good[0];
+  }
+  const planned = new Map();
+  for (const x of best.terms) for (const y of x.items) if (y.part !== 2) planned.set(y.item, x.key);
+  const compared = fresh && official?.exact ? [...target].filter(([i]) => i.code && !i.chosen) : [];
+  const moved = compared.filter(([i, key]) => planned.get(i) !== key).map(([i, key]) => ({ code: i.code, official: key, planned: planned.get(i) }));
+
   const unique = missing.filter((m, n) => missing.findIndex((x) => x.code === m.code && x.needs.join() === m.needs.join()) === n);
   const doneCr = groups.filter((g) => g.counts !== false).reduce((a, g) => a + g.done, 0);
   return {
     terms: best.terms, stuck: best.stuck, missing: unique, assumed, groups, items,
+    official: compared.length ? { same: compared.length - moved.length, of: compared.length, moved } : null,
     needed: round(needed), total: round(creditsNeeded(profile)), done: round(doneCr),
     graduation: best.stuck.length || !best.terms.length ? null : best.terms[best.terms.length - 1].key,
   };
