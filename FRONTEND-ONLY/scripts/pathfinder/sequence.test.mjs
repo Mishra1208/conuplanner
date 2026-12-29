@@ -22,11 +22,10 @@ test('every required course has its official term', () => {
 
 test('a September start follows the official sequence', () => {
   // Concordia's grid puts AERO 455 beside ENGR 391, which the calendar lists as a prerequisite.
-  const allowed = { 'aero-a': ['AERO 455'] };
   for (const p of PROGRAMS.filter((x) => SEQUENCES[x.id])) for (const entry of [null, ...(p.entry ? ['ecp'] : [])]) {
     const profile = start(p.id, '2027F', entry);
     const plan = buildPlan(profile);
-    assert.deepEqual(plan.official.moved.map((m) => m.code), allowed[p.id] ?? [], `${p.id} ${entry ?? 'regular'}`);
+    assert.deepEqual(plan.official.moved.map((m) => m.code), [], `${p.id} ${entry ?? 'regular'}`);
     assert.ok(plan.official.of >= 12, p.id);
     assert.deepEqual(check(profile, plan), [], p.id);
   }

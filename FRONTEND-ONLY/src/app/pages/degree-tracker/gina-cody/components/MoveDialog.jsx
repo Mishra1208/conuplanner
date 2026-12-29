@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronDown } from 'lucide-react';
 import { termIndex, termName } from '@/lib/pathfinder/planner.mjs';
 import { moveOptions, tradesFor } from '@/lib/pathfinder/move.mjs';
-import { Button, Dialog, SEASONS, muted } from './ui';
+import { Button, Dialog, muted } from './ui';
 
 export const moveMessage = (name, r, traded) => {
   const codes = r.also.filter((x) => x.code);
@@ -13,7 +13,6 @@ export const moveMessage = (name, r, traded) => {
 };
 const warn = 'mt-0.5 block text-sm font-medium text-amber-800 dark:text-amber-300';
 const row = 'group flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-burgundy focus-visible:outline focus-visible:outline-2 focus-visible:outline-burgundy dark:border-white/10 dark:hover:border-rose-300';
-const Tile = ({ term }) => { const { Icon, tile } = SEASONS[term[4]]; return <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${tile}`}><Icon size={19} /></span>; };
 
 export default function MoveDialog({ profile, plan, itemKey, onChange, onSwap, onClose }) {
   const [options, setOptions] = useState(null);
@@ -59,7 +58,6 @@ export default function MoveDialog({ profile, plan, itemKey, onChange, onSwap, o
         <ul className="space-y-2">
           {open.map((r) => (
             <li key={r.term}><button type="button" className={row} onClick={() => pick(r)}>
-              <Tile term={r.term} />
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-baseline gap-x-2"><span className="text-base font-bold">{termName(r.term)}</span><span className={`text-sm ${muted}`}>{r.ok ? `${r.now} to ${r.credits} credits` : `${r.now} credits`}</span></span>
                 {r.full && <span className={warn}>Full. See what can trade places.</span>}
