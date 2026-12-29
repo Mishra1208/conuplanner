@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { RULE_TEXT, canChoose, course } from '@/lib/pathfinder/rules.mjs';
+import { chooseAt } from '@/lib/pathfinder/move.mjs';
 import { choose, setStatus } from '@/lib/pathfinder/profile.mjs';
 import { requirements } from '@/lib/pathfinder/planner.mjs';
 import { Button, Dialog, factsFrom, field, muted, useCatalogue } from './ui';
@@ -8,7 +9,7 @@ import { Button, Dialog, factsFrom, field, muted, useCatalogue } from './ui';
 export const offered = (o) => (o ? [...'FWS'].filter((x) => o.includes(x)).map((x) => ({ F: 'Fall', W: 'Winter', S: 'Summer' })[x]).join(', ') : 'terms not known');
 const norm = (s) => s.toUpperCase().replace(/[\s-]+/g, '');
 
-export default function ElectivePicker({ profile, groupId, done, onChange, onClose }) {
+export default function ElectivePicker({ profile, plan, box, groupId, done, onChange, onClose }) {
   const all = useCatalogue();
   const [q, setQ] = useState('');
   const { groups, items } = useMemo(() => requirements(profile, profile.info), [profile]);
@@ -38,7 +39,7 @@ export default function ElectivePicker({ profile, groupId, done, onChange, onClo
 
   if (!group) return null;
   const left = Math.max(0, Math.round((group.need - group.have) * 100) / 100);
-  const pick = (code, f) => { let next = choose(profile, groupId, code, f); if (done) next = setStatus(next, code, 'done'); onChange(next, code); onClose(); };
+  const pick = (code, f) => { if (done) onChange(setStatus(choose(profile, groupId, code, f), code, 'done'), code); else { const r = chooseAt(profile, plan, groupId, code, f, box); onChange(r.profile, code, r.term); } onClose(); };
   const transfer = () => { const n = (profile.choices[groupId] ?? []).length + 1; pickDone(`XFER ${groupId}${n}`, { t: 'Transfer credits', c: left, o: '' }); };
   const pickDone = (code, f) => { onChange(setStatus(choose(profile, groupId, code, f), code, 'done'), code); onClose(); };
 

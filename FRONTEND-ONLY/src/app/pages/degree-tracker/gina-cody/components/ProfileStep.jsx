@@ -1,16 +1,16 @@
 'use client';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { ENTRY, getProgram, programLabel } from '@/lib/pathfinder/programs.mjs';
 import { assumedCourses, officialPace } from '@/lib/pathfinder/planner.mjs';
 import { SEQUENCES } from '@/lib/pathfinder/sequences.mjs';
 import { applyLetter, setEntry } from '@/lib/pathfinder/profile.mjs';
 import DoneCourses from './DoneCourses';
 import LetterBox from './LetterBox';
-import { Button, Choice, Note, Select, card, muted } from './ui';
+import { Button, Choice, Note, SEASONS, Select, card, muted } from './ui';
 
 const Section = ({ title, hint, children }) => (
   <section className="p-5 sm:p-7">
-    <h2 className="text-lg font-bold">{title}</h2>
+    <h2 className="text-2xl font-extrabold tracking-tight">{title}</h2>
     {hint && <p className={`mt-1 text-sm ${muted}`}>{hint}</p>}
     <div className="mt-5">{children}</div>
   </section>
@@ -18,13 +18,12 @@ const Section = ({ title, hint, children }) => (
 const Fold = ({ title, hint, open, children }) => (
   <details open={open} className="group">
     <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 hover:bg-slate-50 dark:hover:bg-white/5 sm:px-7 [&::-webkit-details-marker]:hidden">
-      <span><span className="block font-semibold">{title}</span><span className={`mt-0.5 block text-sm ${muted}`}>{hint}</span></span>
+      <span><span className="block text-lg font-bold">{title}</span><span className={`mt-0.5 block text-sm ${muted}`}>{hint}</span></span>
       <ChevronDown size={20} className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
     </summary>
     <div className="px-5 pb-6 pt-1 sm:px-7">{children}</div>
   </details>
 );
-const SEASONS = [['F', 'Fall', 'September'], ['W', 'Winter', 'January'], ['S', 'Summer', 'May']];
 
 export default function ProfileStep({ profile, years, onChange, onChoose, onBack, onDone }) {
   const program = getProgram(profile.programId);
@@ -35,10 +34,10 @@ export default function ProfileStep({ profile, years, onChange, onChoose, onBack
   const move = (start) => set({ start, skip: [], notBefore: {}, added: {} });
   const summerStart = Object.keys(SEQUENCES[program.id]?.W ?? {}).some((k) => k[1] === 'S');
   const pace = officialPace(program.id);
-  const paces = [...new Map([[9, 'about 3 courses'], [12, 'about 4 courses'], [15, 'about 5 courses'], [18, 'heavy'], [pace, 'Concordia’s usual pace'], ...([9, 12, 15, 18, pace].includes(profile.cap) ? [] : [[profile.cap, 'your choice']])])].sort((a, b) => a[0] - b[0]);
+  const paces = [...new Map([[9, 'about 3 courses'], [12, 'about 4 courses'], [15, 'about 5 courses'], [18, 'heavy'], [pace, 'usual pace'], ...([9, 12, 15, 18, pace].includes(profile.cap) ? [] : [[profile.cap, 'your choice']])])].sort((a, b) => a[0] - b[0]);
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="text-3xl font-bold tracking-tight">How are you starting?</h1>
+      <h1 className="text-4xl font-extrabold tracking-tight">How are you starting?</h1>
       <p className={`mt-2 ${muted}`}>{programLabel(program)}</p>
 
       <div className={`${card} mt-8 divide-y divide-slate-200 overflow-hidden dark:divide-white/10`}>
@@ -57,22 +56,23 @@ export default function ProfileStep({ profile, years, onChange, onChoose, onBack
         {!program.entry && assumed.length > 0 && <Section title="Before you start"><p className={`text-sm ${muted}`}>We assume you already have {assumed.join(', ')}. These usually come from your main degree.</p></Section>}
 
         <Section title={profile.done.length ? 'First term to plan' : 'Your start and pace'} hint="Already studying? Pick your next term, then mark what you passed below.">
-          <div className="grid gap-5 sm:grid-cols-[2fr_1fr]">
-            <fieldset>
-              <legend className="text-sm font-medium">First term</legend>
-              <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-white/5">
-                {SEASONS.map(([key, name, month]) => (
-                  <label key={key} className={`cursor-pointer rounded-lg px-2 py-1.5 text-center text-sm has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-burgundy ${season === key ? 'bg-white font-semibold shadow-sm dark:bg-neutral-700' : muted}`}>
-                    <input type="radio" name="season" className="sr-only" checked={season === key} onChange={() => move(year + key)} />{name}<span className={`block text-xs font-normal ${muted}`}>{month}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+          <fieldset>
+            <legend className="text-base font-semibold">First term</legend>
+            <div className="mt-2 grid gap-3 sm:grid-cols-3">
+              {Object.entries(SEASONS).map(([key, { name, month, Icon, tile, on }]) => (
+                <label key={key} className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-burgundy sm:flex-col sm:items-start sm:p-4 ${season === key ? on : 'border-slate-200 hover:border-slate-400 dark:border-white/10 dark:hover:border-white/40'}`}>
+                  <input type="radio" name="season" className="sr-only" checked={season === key} onChange={() => move(year + key)} />
+                  <span className="flex items-center justify-between sm:w-full"><span className={`grid h-11 w-11 place-items-center rounded-xl ${season === key ? 'bg-white/25' : tile}`}><Icon size={24} /></span>{season === key && <Check size={22} strokeWidth={3} className="hidden sm:block" />}</span>
+                  <span className="flex-1"><span className="block text-xl font-extrabold leading-tight tracking-tight">{name}</span><span className={`block text-sm ${season === key ? '' : muted}`}>Starts in {month}</span></span>
+                  {season === key && <Check size={22} strokeWidth={3} className="sm:hidden" />}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="mt-6 grid gap-5 sm:grid-cols-3">
             <label className="text-sm font-medium">Year
               <Select value={year} onChange={(e) => move(e.target.value + season)}>{[...new Set([...years, year])].sort().map((y) => <option key={y}>{y}</option>)}</Select>
             </label>
-          </div>
-          <div className="mt-5 grid gap-5 sm:grid-cols-2">
             <label className="text-sm font-medium">Credits per term, at most
               <Select value={profile.cap} onChange={(e) => set({ cap: Number(e.target.value) })}>{paces.map(([n, text]) => <option key={n} value={n}>{n}, {text}</option>)}</Select>
             </label>

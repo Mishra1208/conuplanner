@@ -5,12 +5,13 @@ import { useUser } from '@clerk/nextjs';
 import { ArrowLeft, Check } from 'lucide-react';
 import { deleteDegreePlan, getDegreePlan, saveDegreePlan } from '@/lib/firebase/firestore';
 import { getProgram, programLabel } from '@/lib/pathfinder/programs.mjs';
-import { buildPlan } from '@/lib/pathfinder/planner.mjs';
+import { buildPlan, termName } from '@/lib/pathfinder/planner.mjs';
 import { isValid, newProfile, openSaved, setProgram } from '@/lib/pathfinder/profile.mjs';
 import AddCourse from './components/AddCourse';
 import BugReport from './components/BugReport';
 import CourseDialog from './components/CourseDialog';
 import ElectivePicker from './components/ElectivePicker';
+import MoveDialog, { moveMessage } from './components/MoveDialog';
 import PlanView from './components/PlanView';
 import ProfileStep from './components/ProfileStep';
 import ProgramStep from './components/ProgramStep';
@@ -80,6 +81,9 @@ export default function GinaCodyPathfinder() {
   const at = STEPS.findIndex(([id]) => id === step);
   const program = getProgram(profile.programId);
   const close = () => setDialog(null);
+  const swap = (code) => setDialog({ type: 'swap', code });
+  const move = (key) => setDialog({ type: 'move', key });
+  const drop = (key, result) => change(result.profile, key, moveMessage(plan.items.find((i) => i.key === key)?.code ?? 'Your elective', result));
 
   return (
     <div className="pathfinder min-h-screen bg-slate-50 text-slate-900 dark:bg-black dark:text-white print:bg-white">
@@ -122,7 +126,7 @@ export default function GinaCodyPathfinder() {
         {step === 'profile' && program && <ProfileStep profile={profile} years={YEARS} onChange={change} onChoose={(group, done) => setDialog({ type: 'choose', group, done })} onBack={() => go('program')} onDone={() => go('plan')} />}
         {step === 'plan' && plan && (
           <PlanView profile={profile} plan={plan} message={message} signedIn={!!user} save={{ status: saveStatus, run: save }} onChange={change}
-            onOpen={(code) => setDialog({ type: 'course', code })} onSwap={(code) => setDialog({ type: 'swap', code })} onChoose={(group) => setDialog({ type: 'choose', group })} onAdd={(term) => setDialog({ type: 'add', term })}
+            onOpen={(code) => setDialog({ type: 'course', code })} onSwap={swap} onMove={move} onDrop={drop} onChoose={(group, box) => setDialog({ type: 'choose', group, box })} onAdd={(term) => setDialog({ type: 'add', term })}
             onEdit={() => go('profile')} onReport={() => setDialog({ type: 'report' })} />
         )}
       </div>
@@ -134,10 +138,11 @@ export default function GinaCodyPathfinder() {
         </div>
       )}
 
-      {dialog?.type === 'choose' && <ElectivePicker profile={profile} groupId={dialog.group} done={dialog.done} onClose={close} onChange={(next, code) => change(next, code, dialog.done || code.startsWith('XFER') ? '' : `${code} added to your plan.`)} />}
-      {dialog?.type === 'course' && plan && <CourseDialog key={dialog.code} profile={profile} plan={plan} code={dialog.code} onChange={change} onSwap={(code) => setDialog({ type: 'swap', code })} onClose={close} />}
-      {dialog?.type === 'swap' && plan && <SwapDialog key={dialog.code} profile={profile} plan={plan} code={dialog.code} onChange={change} onClose={close} />}
-      {dialog?.type === 'add' && <AddCourse profile={profile} term={dialog.term} groups={plan.groups} onChange={change} onClose={close} />}
+      {dialog?.type === 'choose' && <ElectivePicker profile={profile} plan={plan} box={dialog.box} groupId={dialog.group} done={dialog.done} onClose={close} onChange={(next, code, term) => change(next, code, dialog.done || code.startsWith('XFER') ? '' : `${code} is in ${term ? termName(term) : 'your plan'}.${dialog.box && term && term !== dialog.box.term ? ` It does not fit ${termName(dialog.box.term)}.` : ''}`)} />}
+      {dialog?.type === 'course' && plan && <CourseDialog key={dialog.code} profile={profile} plan={plan} code={dialog.code} onChange={change} onSwap={swap} onMove={move} onClose={close} />}
+      {dialog?.type === 'move' && plan && <MoveDialog key={dialog.key} profile={profile} plan={plan} itemKey={dialog.key} onChange={change} onSwap={swap} onClose={close} />}
+      {dialog?.type === 'swap' && plan && <SwapDialog key={dialog.code} profile={profile} plan={plan} code={dialog.code} onChange={change} onMove={move} onClose={close} />}
+      {dialog?.type === 'add' && plan && <AddCourse profile={profile} plan={plan} term={dialog.term} onChange={change} onClose={close} />}
       {dialog?.type === 'report' && <BugReport program={programLabel(program)} entry={profile.entry} onClose={close} />}
       {dialog?.type === 'forget' && (
         <Dialog title="Delete your saved plan?" onClose={close} footer={<><Button look="quiet" onClick={close}>Keep it</Button><Button look="primary" onClick={forget}>Delete plan</Button></>}>

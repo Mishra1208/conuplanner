@@ -1,20 +1,12 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ChevronDown, Search } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronDown, Search } from 'lucide-react';
 import { termName } from '@/lib/pathfinder/planner.mjs';
 import { course } from '@/lib/pathfinder/rules.mjs';
 import { swapOptions, trySwap } from '@/lib/pathfinder/swap.mjs';
-import { Dialog, factsFrom, field, muted, useCatalogue } from './ui';
+import { Button, Dialog, factsFrom, field, muted, textOf, useCatalogue, usePrerequisiteText } from './ui';
 
 const norm = (s) => s.toUpperCase().replace(/[\s-]+/g, '');
-const textOf = (entry) => (typeof entry === 'string' ? entry : (entry?.prerequisites ?? []).flat().join(', '));
-
-// Concordia's prerequisite sentences for courses outside our own list. Large, so it loads on demand.
-function usePrerequisiteText() {
-  const [data, setData] = useState(null);
-  useEffect(() => { let live = true; import('@/utils/degreeEngine/data/coursePrereqs.json').then((m) => live && setData(m.default)).catch(() => {}); return () => { live = false; }; }, []);
-  return data;
-}
 
 function Option({ row, cap, finish, onPick }) {
   const notes = [
@@ -40,7 +32,7 @@ function Option({ row, cap, finish, onPick }) {
   );
 }
 
-export default function SwapDialog({ profile, plan, code, onChange, onClose }) {
+export default function SwapDialog({ profile, plan, code, onChange, onMove, onClose }) {
   const all = useCatalogue();
   const texts = usePrerequisiteText();
   const [q, setQ] = useState('');
@@ -82,7 +74,8 @@ export default function SwapDialog({ profile, plan, code, onChange, onClose }) {
   const refused = (rows) => <ul className="space-y-2 px-3 text-sm">{rows.map((r) => <li key={r.code}><b>{r.code}</b> <span className={muted}>{r.why}</span></li>)}</ul>;
 
   return (
-    <Dialog title={`Swap ${code}`} subtitle={item.chosen ? `Choose what to take instead in ${termName(term)}.` : `${code} is required, so it moves to a later term. Choose what to take in ${termName(term)} instead.`} onClose={onClose}>
+    <Dialog title={`Swap ${code}`} subtitle={item.chosen ? `Choose what to take instead in ${termName(term)}.` : `${code} is required, so it moves to a later term. Choose what to take in ${termName(term)} instead.`} onClose={onClose}
+      footer={<Button onClick={() => onMove(code)}><CalendarDays size={16} />Move {code} to a term I choose</Button>}>
       <label className="relative block"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search any Concordia course" aria-label="Search any Concordia course" className={`${field} pl-9`} />
       </label>
