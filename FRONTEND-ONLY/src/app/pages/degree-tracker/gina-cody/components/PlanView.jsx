@@ -106,7 +106,7 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
             <p className="mt-1 text-sm text-white/80 print:text-slate-600">{[program.degree, program.option, entry].filter(Boolean).join(', ')}</p>
           </div>
           <div className="flex flex-wrap gap-2 print:hidden">
-            {[['Edit answers', Settings2, onEdit], ['Official PDFs', FileDown, onPapers], ['Print', Printer, () => window.print()]].map(([label, Icon, run]) => (
+            {[['Edit answers', Settings2, onEdit], ['Print', Printer, () => window.print()]].map(([label, Icon, run]) => (
               <button key={label} type="button" onClick={run} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-white/10 px-3.5 text-sm font-semibold hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><Icon size={16} />{label}</button>
             ))}
             {signedIn && <button type="button" disabled={save.status === 'saving'} onClick={save.run} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-3.5 text-sm font-semibold text-burgundy hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60"><Save size={16} />{{ saving: 'Saving…', saved: 'Saved', failed: 'Try again' }[save.status] ?? 'Save'}</button>}
@@ -139,11 +139,19 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
 
       <p aria-live="polite" className="sr-only">{message}</p>
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 print:hidden">
-        <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">{Object.entries(KINDS).filter(([k]) => plan.items.some((i) => (kinds.get(i.group) ?? 'open') === k)).map(([k, v]) => <li key={k} className="flex items-center gap-2"><span className={`rounded-md px-2 py-1 text-[0.8125rem] font-semibold ${v.tag}`}>{v.name}</span></li>)}</ul>
-        {isMoved(profile) && <Button look="quiet" onClick={() => onChange(resetMoves(profile), null, 'Your plan is back to the suggested order.')}><RotateCcw size={16} />Reset my moves</Button>}
+      <div className="mt-8 flex flex-col gap-x-8 gap-y-5 print:hidden lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">{Object.entries(KINDS).filter(([k]) => plan.items.some((i) => (kinds.get(i.group) ?? 'open') === k)).map(([k, v]) => <li key={k} className="flex items-center gap-2"><span className={`rounded-md px-2 py-1 text-[0.8125rem] font-semibold ${v.tag}`}>{v.name}</span></li>)}</ul>
+            {isMoved(profile) && <Button look="quiet" onClick={() => onChange(resetMoves(profile), null, 'Your plan is back to the suggested order.')}><RotateCcw size={16} />Reset my moves</Button>}
+          </div>
+          <p className={`mt-2 text-sm ${muted}`}>Use the calendar button on a course to take it earlier or later<span className="hidden lg:inline">, or drag it to another term</span>.</p>
+        </div>
+        <button type="button" onClick={onPapers} className="flex w-full shrink-0 items-center gap-3 rounded-xl bg-burgundy px-4 py-3 text-left text-white shadow-sm hover:bg-[#7a1d2f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy dark:focus-visible:outline-white sm:w-[17rem]">
+          <FileDown size={24} className="shrink-0" />
+          <span><span className="block font-bold leading-tight">Official PDFs</span><span className="mt-0.5 block text-[0.8125rem] text-white/85">Sequences and requirements</span></span>
+        </button>
       </div>
-      <p className={`mt-2 text-sm ${muted} print:hidden`}>Use the calendar button on a course to take it earlier or later<span className="hidden lg:inline">, or drag it to another term</span>.</p>
 
       <div className="mt-6 grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] print:block">
         <ol className="space-y-10 print:space-y-4">

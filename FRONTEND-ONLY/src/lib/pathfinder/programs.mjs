@@ -115,8 +115,8 @@ export const PROGRAMS = [
     { id: 'core', name: 'Computer science core', cr: 33, req: list('COMP 228, COMP 232, COMP 233, COMP 248, COMP 249, COMP 335, COMP 346, COMP 348, COMP 352, COMP 354') },
     { id: 'joint', name: 'Joint major courses', cr: 12, req: list('COMP 345, COMP 371, ENCS 282, ENGR 411') },
     { id: 'arts', name: 'Computation arts core', cr: 24, req: list('FFAR 248, FFAR 249, CART 210, CART 211, CART 212, CART 214, CART 310, CART 470') },
-    { id: 'cart3', name: '300-level CART electives', cr: 6, from: list('CART 315, CART 345, CART 346, CART 347, CART 351, CART 353, CART 360, CART 370, CART 398') },
-    { id: 'cart4', name: '400-level CART electives', cr: 9, from: list('CART 411, CART 412, CART 414, CART 415, CART 416, CART 433, CART 444, CART 453, CART 455, CART 460, CART 498') },
+    { id: 'cart3', name: '300-level CART electives', cr: 6, from: list('CART 315, CART 345, CART 346, CART 347, CART 351, CART 353, CART 360, CART 361, CART 362, CART 398'), past: list('CART 370') },
+    { id: 'cart4', name: '400-level CART electives', cr: 9, from: list('CART 411, CART 412, CART 415, CART 416, CART 434, CART 444, CART 451, CART 455, CART 456, CART 457, CART 458, CART 461, CART 498, CART 499'), past: list('CART 414, CART 433, CART 453, CART 460') },
     { id: 'fine', name: 'DART or other Fine Arts electives', cr: 6, rule: 'finearts' },
   ] },
   { id: 'cyber-bsc', name: 'Cybersecurity', degree: 'BSc', credits: 90, entry: 'cyber', groups: [

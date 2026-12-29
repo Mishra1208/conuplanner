@@ -70,6 +70,8 @@ export function canChoose(group, code, taken = [], inGroup = []) {
   const clash = NO_DOUBLE_CREDIT.find((pair) => pair.includes(code) && taken.includes(pair.find((c) => c !== code)));
   if (clash) return no(`You cannot get credit for both ${clash[0]} and ${clash[1]}.`);
   if (group.from) {
+    // Taken before it left the calendar: still counts, but is never offered.
+    if (group.past?.includes(code)) return yes('This course is no longer in the calendar. It counts only if you already took it.');
     if (!group.from.includes(code)) return no('This course is not on the official list for this requirement.');
     for (const { n, of } of group.max ?? []) {
       if (of.includes(code) && inGroup.filter((c) => of.includes(c)).length >= n) return no(`The calendar allows at most ${n === 1 ? 'one' : n} of ${of.join(', ')}.`);
