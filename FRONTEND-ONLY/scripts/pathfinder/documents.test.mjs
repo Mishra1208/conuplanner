@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROGRAMS } from '../../src/lib/pathfinder/programs.mjs';
+import { PROGRAMS, getProgram } from '../../src/lib/pathfinder/programs.mjs';
 import { documentsFor } from '../../src/lib/pathfinder/documents.mjs';
-import { course } from '../../src/lib/pathfinder/rules.mjs';
+import { canChoose, course } from '../../src/lib/pathfinder/rules.mjs';
 import { SEQUENCES } from '../../src/lib/pathfinder/sequences.mjs';
 
 test('every program links to its own official documents', () => {
@@ -27,4 +27,18 @@ test('the Chemical sequences add up to the credits Concordia prints', () => {
   const { F, W } = SEQUENCES.chemical;
   assert.deepEqual(Object.values(F).slice(0, 6).map(sum), [15.5, 15.5, 15, 16.5, 15, 16.5]);
   assert.deepEqual(Object.values(W).slice(0, 6).map(sum), [16.5, 13.5, 15.5, 17, 15, 16.5]);
+});
+
+test('the remaining courses follow the calendar', () => {
+  assert.deepEqual(course('INSE 321').p, [['INSE 221']]);
+  assert.deepEqual(course('COEN 449').p, [['COEN 390', 'ELEC 390'], ['ENGR 371']]);
+  assert.deepEqual(course('MATH 392').p, [['MAST 219'], ['MATH 252']]);
+  assert.equal(course('INSE 490').m, 75);
+});
+
+test('CART courses that left the calendar count but are not offered', () => {
+  const cart4 = getProgram('cs-arts').groups.find((g) => g.id === 'cart4');
+  assert.ok(!cart4.from.includes('CART 433') && cart4.from.includes('CART 434'));
+  assert.ok(canChoose(cart4, 'CART 433').ok);
+  for (const c of cart4.from) assert.ok(course(c), c);
 });
