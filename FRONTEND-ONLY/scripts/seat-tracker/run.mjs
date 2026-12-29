@@ -6,14 +6,15 @@
 //
 // Each run:
 //   1. the 10 test courses: status every run, exact seat counts every 30 minutes
-//   2. courses students set alerts for: exact counts of their full classes about every 30 minutes
+//   2. about every 30 minutes, exact counts for the full classes of courses students set alerts for,
+//      and for every class of the courses with reserved seats that should open soon
 //   3. Concordia's official file, once an hour
 //   4. all other courses, a few subjects at a time, so each is seen about every 3 hours,
 //      with exact seat counts for full classes about twice a day, and every class's note about once a day
 import { readFileSync } from 'node:fs';
 import { fetchSeatsWithCounts, fetchSubject } from '../../scraper/concordiaHttp.mjs';
 import { recordStatuses } from '../../src/lib/seatHistory.mjs';
-import { TEST_COURSES, addChange, applyInfo, applyValues, countsDue, dueFollowed, dueSearches, infoDue, logId, splitSearch, trackingId } from '../../src/lib/seatTracking.mjs';
+import { RESERVED_COURSES, TEST_COURSES, addChange, applyInfo, applyValues, countsDue, dueFollowed, dueSearches, infoDue, logId, splitSearch, trackingId } from '../../src/lib/seatTracking.mjs';
 import { currentTerm, isTermOpen } from '../../src/lib/terms.mjs';
 import { connect } from '../seat-alerts/firestore.mjs';
 import { compareOfficial, readOfficial } from './official.mjs';
@@ -91,7 +92,8 @@ async function countFollowed(followedCourses, detail, log) {
         if (Date.now() >= stopAt || failures >= MAX_FAILURES) break;
         const keyOf = (s) => `${course}|${s.classNbr}`;
         try {
-            const sections = await fetchSeatsWithCounts(term, ...course.split(' '), (s) => countsDue(s.status, counts[keyOf(s)], Date.now(), 0));
+            const sections = await fetchSeatsWithCounts(term, ...course.split(' '), (s) => (
+                RESERVED_COURSES.includes(course) ? s.status !== 'Unknown' : countsDue(s.status, counts[keyOf(s)], Date.now(), 0)));
             for (const s of sections.filter((section) => section.counts)) {
                 saveCounts(counts, keyOf(s), 'alert', course, s, s.counts, log);
                 counted++;
@@ -105,7 +107,7 @@ async function countFollowed(followedCourses, detail, log) {
         }
         await sleep(PAUSE_MS);
     }
-    if (queue.length > 0) note(log, `Alerted courses: ${counted} full classes counted in ${done} courses, ${queue.length - done} still waiting`);
+    if (queue.length > 0) note(log, `Alerted and reserved courses: ${counted} classes counted in ${done} courses, ${queue.length - done} still waiting`);
 }
 
 async function checkOfficialFile(state, detail, log) {
@@ -270,7 +272,8 @@ async function main() {
         (await db.getTracking(today)) ?? { changes: [], messages: [] },
     ];
     // Seat history has one entry per course that students set alerts for, and no student data.
-    const followed = [...(await db.listHistory([term])).keys()].map((id) => id.split('_').slice(1).join(' '));
+    const alerted = [...(await db.listHistory([term])).keys()].map((id) => id.split('_').slice(1).join(' '));
+    const followed = [...new Set([...alerted, ...RESERVED_COURSES])];
     if (state.term !== term) Object.assign(state, { term, searches: {} });
 
     try {

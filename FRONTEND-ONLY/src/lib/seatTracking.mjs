@@ -4,7 +4,7 @@
 // Firestore collection `seat_tracking`:
 //   state                    { searches: { [key]: { at, classes, courses, ms, split, failedAt } }, lastRun, official }
 //   detail_2264              the test courses: { countsAt, sections: { 'COMP 232|1452': { name, status, cap, ... } },
-//                              and alerted ones: followed: { at: { 'ENGR 391': time }, counts: { 'ENGR 391|7': { at, status, cap, ... } } } }
+//                              and alerted or reserved ones: followed: { at: { 'ENGR 391': time }, counts: { 'ENGR 391|7': { at, status, cap, ... } } } }
 //   2264_COMP_UGRD_200       { courses: { '232': history as in seatHistory.mjs }, counts: { '1452': { at, status, cap, ... } },
 //                              info: { '1452': { at, note, shared: [{ course, classNbr, enrolled, waitlisted }], was?: [{ note, until }],
 //                              numbers: [[time, enrolled, cap, waitlisted, waitCap]] } } } a line whenever a daily look finds new numbers
@@ -14,6 +14,15 @@ import { montrealToday } from './terms.mjs';
 export const TEST_COURSES = [
     'COMP 333', 'COMP 232', 'BIOL 203', 'POLI 208', 'INST 250',
     'COMP 248', 'COMP 249', 'ENGR 213', 'ENGR 371', 'COMM 217',
+];
+
+/**
+ * Winter 2027 courses whose seats reserved for some programs should open to everyone around the start of term.
+ * All their classes are counted, because one with reserved seats left says "Open" while others wait for them.
+ */
+export const RESERVED_COURSES = [
+    'ENGR 245', 'MIAE 211', 'MIAE 221', // their notes give January 8 or 9
+    'MATH 203', 'MATH 204', 'MATH 205', 'MATH 208', 'MATH 209', 'MATH 251', // "two weeks before classes begin"
 ];
 
 const MINUTE = 60 * 1000;
@@ -88,7 +97,7 @@ export function applyInfo(infos, classNbr, { note, shared }, counts, now = Date.
     return changed ? [known.note, note].map((text) => text.slice(0, MAX_LOGGED_NOTE)) : null;
 }
 
-/** Alerted courses to count now, the longest-waiting first: about every 30 minutes. */
+/** Alerted and reserved courses to count now, the longest-waiting first: about every 30 minutes. */
 export const dueFollowed = (courses, countedAt, now = Date.now()) => courses
     .filter((course) => !TEST_COURSES.includes(course) && now - (countedAt[course] ?? 0) >= FOLLOWED_MS)
     .sort((a, b) => (countedAt[a] ?? 0) - (countedAt[b] ?? 0));
