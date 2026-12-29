@@ -6,7 +6,7 @@ import { canChoose, course } from './rules.mjs';
 
 const SEASON = { F: 'Fall', W: 'Winter', S: 'Summer' };
 const no = (why) => ({ ok: false, why });
-const starts = (plan) => { const m = new Map(); for (const t of plan.terms) for (const x of t.items) if (x.part !== 2) m.set(x.item.key, t.key); return m; };
+export const starts = (plan) => { const m = new Map(); for (const t of plan.terms) for (const x of t.items) if (x.part !== 2) m.set(x.item.key, t.key); return m; };
 const ends = (plan) => { const m = new Map(); for (const t of plan.terms) for (const x of t.items) if (x.part !== 1) m.set(x.item.key, t.key); return m; };
 const sum = (plan) => plan.terms.reduce((a, t) => a + t.cr, 0);
 

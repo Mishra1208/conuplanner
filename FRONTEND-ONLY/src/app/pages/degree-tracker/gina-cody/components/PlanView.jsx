@@ -1,39 +1,47 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeftRight, CalendarOff, Check, ChevronDown, MoreHorizontal, Plus, Printer, Save, Settings2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, CalendarDays, CalendarOff, Check, ChevronDown, MoreHorizontal, Plus, Printer, RotateCcw, Save, Settings2 } from 'lucide-react';
 import { getProgram } from '@/lib/pathfinder/programs.mjs';
 import { termName } from '@/lib/pathfinder/planner.mjs';
+import { isMoved, moveOptions, resetMoves } from '@/lib/pathfinder/move.mjs';
 import { addCourse } from '@/lib/pathfinder/profile.mjs';
 import { course } from '@/lib/pathfinder/rules.mjs';
-import { Button, Note, card, muted } from './ui';
+import { Button, KINDS, Note, SEASONS, kindOf, muted } from './ui';
 
 const slotName = (title) => title.replace(/(elective)s\b/i, '$1').replace('Credits to replace exempted courses', 'Replaces an exempted course');
 const line = 'border-slate-200 dark:border-white/10';
 const ring = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-burgundy';
 
-function CourseRow({ entry, onOpen, onChoose, onSwap }) {
+const icon = `grid h-9 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-burgundy/10 hover:text-burgundy dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-rose-300 ${ring}`;
+
+// A course card: a coloured plate with the course code, so a term can be read at a glance.
+function CourseCard({ entry, kind, onOpen, onChoose, onSwap, onMove, onDrag }) {
   const { item, cr, part } = entry;
-  if (!item.code) return (
-    <li>
-      <button type="button" onClick={() => onChoose(item.slot)} className={`group flex min-h-[3.25rem] w-full print:min-h-0 print:py-0.5 items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-slate-50 dark:hover:bg-white/5 ${ring}`}>
-        <span className="min-w-0 flex-1">
-          <span className={`block text-sm ${muted}`}>{slotName(item.title)}</span>
-          <span className="block text-xs font-semibold text-burgundy group-hover:underline dark:text-rose-300 print:hidden">Choose a course</span>
-        </span>
-        <span className={`w-8 shrink-0 text-right text-xs tabular-nums ${muted}`}>{cr}</span>
-      </button>
-    </li>
-  );
+  const look = KINDS[kind];
+  const name = item.code ?? slotName(item.title);
+  const [subject, number] = (item.code ?? '').split(' ');
+  const transfer = subject === 'XFER';
+  const drag = part === 2 ? {} : {
+    draggable: true, onDragEnd: () => onDrag(null),
+    onDragStart: (e) => { e.dataTransfer.setData('text/plain', item.key); e.dataTransfer.effectAllowed = 'move'; onDrag(item.key); },
+  };
   return (
-    <li className="group flex min-h-[3.25rem] items-center rounded-lg print:min-h-0 hover:bg-slate-50 dark:hover:bg-white/5">
-      <button type="button" onClick={() => onOpen(item.code)} className={`min-w-0 flex-1 rounded-lg px-2 py-2 print:py-0.5 text-left ${ring}`}>
-        <span className="block text-sm font-semibold">{item.code.startsWith('XFER') ? item.title : item.code}{part > 0 && <span className={`ml-1.5 text-xs font-normal ${muted}`}>part {part} of 2</span>}</span>
-        <span className={`block truncate text-xs ${muted}`} title={item.title}>{item.fixed ? 'Extra, does not count here' : item.title}</span>
+    <li {...drag} className={`flex items-stretch overflow-hidden rounded-xl border bg-white transition-shadow hover:shadow-md dark:bg-neutral-900 print:shadow-none ${item.code ? line : 'border-dashed border-slate-300 dark:border-white/20'} ${part === 2 ? '' : 'sm:cursor-grab sm:active:cursor-grabbing'}`}>
+      <button type="button" onClick={() => (item.code ? onOpen(item.code) : onChoose(item.slot, { key: item.key, term: entry.term }))} className={`flex min-w-0 flex-1 items-stretch text-left ${ring}`}>
+        {item.code && !transfer
+          ? <span className={`flex w-16 shrink-0 flex-col items-center justify-center py-2.5 leading-none print:border-r print:border-slate-300 print:bg-white print:py-1 print:text-slate-900 ${look.plate}`}><span className="text-[11px] font-semibold tracking-wide">{subject}</span><span className="mt-1 text-xl font-extrabold tabular-nums tracking-tight">{number}</span></span>
+          : <span className="grid w-16 shrink-0 place-items-center py-2.5 print:py-1"><span className={`grid h-9 w-9 place-items-center rounded-full ${look.plate} print:hidden`}><Plus size={18} strokeWidth={2.5} /></span></span>}
+        <span className="flex min-w-0 flex-1 flex-col justify-center py-2.5 pl-3 pr-1 print:py-1">
+          <span className="line-clamp-2 text-sm font-semibold leading-snug">{item.code ? item.title : name}</span>
+          <span className={`mt-0.5 text-xs ${muted}`}>{cr} credits{part > 0 && `, part ${part} of 2`}{item.fixed && ', extra'}{!item.code && <span className="font-semibold text-burgundy dark:text-rose-300 print:hidden">, choose a course</span>}</span>
+        </span>
       </button>
-      {part !== 2 && !item.fixed && (
-        <button type="button" onClick={() => onSwap(item.code)} aria-label={`Swap ${item.code}`} title={`Swap ${item.code}`} className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-burgundy/10 hover:text-burgundy dark:hover:bg-white/10 dark:hover:text-rose-300 print:hidden ${ring}`}><ArrowLeftRight size={15} /></button>
+      {part !== 2 && (
+        <span className="flex shrink-0 items-center pr-1.5 print:hidden">
+          <button type="button" onClick={() => onMove(item.key)} aria-label={`Move ${name}`} title="Move to another term" className={icon}><CalendarDays size={17} /></button>
+          {item.code && !item.fixed && <button type="button" onClick={() => onSwap(item.code)} aria-label={`Swap ${item.code}`} title="Swap with another course" className={icon}><ArrowLeftRight size={16} /></button>}
+        </span>
       )}
-      <span className={`w-8 shrink-0 pr-2 text-right text-xs tabular-nums ${muted}`}>{cr}</span>
     </li>
   );
 }
@@ -52,7 +60,7 @@ function TermMenu({ name, onAdd, onSkip }) {
   const row = `flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-white/10 ${ring}`;
   return (
     <div ref={ref} className="relative print:hidden">
-      <button type="button" aria-label={`Options for ${name}`} aria-expanded={open} onClick={() => setOpen(!open)} className={`grid h-9 w-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 ${ring}`}><MoreHorizontal size={18} /></button>
+      <button type="button" aria-label={`Options for ${name}`} aria-expanded={open} onClick={() => setOpen(!open)} className={`grid h-9 w-9 place-items-center rounded-lg text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-white/10 ${ring}`}><MoreHorizontal size={18} /></button>
       {open && (
         <div className={`absolute right-0 top-full z-20 mt-1 w-52 rounded-xl border bg-white p-1 shadow-lg dark:bg-neutral-900 ${line}`}>
           <button type="button" className={row} onClick={run(onAdd)}><Plus size={16} />Add a course</button>
@@ -74,7 +82,7 @@ function byYear(terms) {
   return years;
 }
 
-export default function PlanView({ profile, plan, message, save, signedIn, onChange, onOpen, onChoose, onSwap, onAdd, onEdit, onReport }) {
+export default function PlanView({ profile, plan, message, save, signedIn, onChange, onOpen, onChoose, onSwap, onMove, onDrop, onAdd, onEdit, onReport }) {
   const program = getProgram(profile.programId);
   const terms = plan.terms.filter((t) => t.items.length || t.skipped);
   const percent = Math.min(100, Math.round((plan.done / plan.total) * 100));
@@ -87,6 +95,9 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
   const requisites = plan.missing.filter((m) => m.kind === 'pre' || m.kind === 'co');
   const add = (code) => { const r = addCourse(profile, code); onChange(r.profile, code, `${code} added to your plan.`); };
   const official = plan.official && plan.official.same >= plan.official.of / 2 ? plan.official : null;
+  const kinds = new Map(plan.groups.map((g) => [g.id, kindOf(g)]));
+  const [drag, setDrag] = useState(null); // the card being dragged, with the terms it can go to
+  const startDrag = (key) => setDrag(key ? { key, options: new Map(moveOptions(profile, plan, key).map((r) => [r.term, r])) } : null);
   const entry = profile.entry === 'ecp' ? 'Extended Credit Program' : profile.entry === 'mature' ? 'Mature Entry' : '';
 
   return (
@@ -94,7 +105,7 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
       <section className="rounded-2xl bg-burgundy p-6 text-white sm:p-8 print:border print:border-slate-300 print:bg-white print:p-4 print:text-slate-900">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight !text-inherit sm:text-3xl">{program.name}</h1>
+            <h1 className="text-3xl font-extrabold tracking-tight !text-inherit sm:text-4xl">{program.name}</h1>
             <p className="mt-1 text-sm text-white/80 print:text-slate-600">{[program.degree, program.option, entry].filter(Boolean).join(', ')}</p>
           </div>
           <div className="flex flex-wrap gap-2 print:hidden">
@@ -131,23 +142,35 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
 
       <p aria-live="polite" className="sr-only">{message}</p>
 
-      <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] print:block">
-        <ol className="space-y-8 print:space-y-4">
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 print:hidden">
+        <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">{Object.entries(KINDS).filter(([k]) => plan.items.some((i) => (kinds.get(i.group) ?? 'open') === k)).map(([k, v]) => <li key={k} className="flex items-center gap-2"><span className={`h-3 w-3 rounded-sm ${v.dot}`} />{v.name}</li>)}</ul>
+        {isMoved(profile) && <Button look="quiet" onClick={() => onChange(resetMoves(profile), null, 'Your plan is back to the suggested order.')}><RotateCcw size={16} />Reset my moves</Button>}
+      </div>
+      <p className={`mt-2 text-sm ${muted} print:hidden`}>Use the calendar button on a course to take it earlier or later<span className="hidden lg:inline">, or drag it to another term</span>.</p>
+
+      <div className="mt-6 grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] print:block">
+        <ol className="space-y-10 print:space-y-4">
           {byYear(terms).map(({ y, terms: list }, n) => (
             <li key={y} className="break-inside-avoid">
-              <h2 className="mb-3 flex items-baseline gap-2 text-lg font-bold">Year {n + 1}<span className={`text-sm font-normal ${muted}`}>{y}–{String(y + 1).slice(2)}</span></h2>
-              <ol className={`${card} grid grid-cols-1 divide-y divide-slate-200 dark:divide-white/10 sm:divide-y-0 ${list.length > 2 ? 'sm:grid-cols-2 xl:grid-cols-3 print:grid-cols-2' : list.length > 1 ? 'sm:grid-cols-2 print:grid-cols-2' : ''}`}>
-                {list.map((t) => (
-                  <li key={t.key} className="p-4 print:p-2 sm:[&:not(:first-child)]:border-l sm:[&:not(:first-child)]:border-slate-200 dark:sm:[&:not(:first-child)]:border-white/10">
-                    <div className="flex min-h-9 items-center justify-between pl-2">
-                      <h3 className="text-sm font-semibold">{termName(t.key)}<span className={`ml-2 font-normal ${muted}`}>{t.skipped ? 'Off' : `${t.cr} credits`}</span></h3>
-                      {!t.skipped && <TermMenu name={termName(t.key)} onAdd={() => onAdd(t.key)} onSkip={() => skip(t.key)} />}
-                    </div>
-                    {t.skipped
-                      ? <div className="px-2 pt-2"><p className={`text-sm ${muted}`}>Term off or work term.</p><Button className="mt-3 print:hidden" onClick={() => onChange({ ...profile, skip: profile.skip.filter((k) => k !== t.key) }, null, `${termName(t.key)} is back on.`)}>Turn back on</Button></div>
-                      : <ul className="mt-1">{t.items.map((x) => <CourseRow key={x.item.key + x.part} entry={x} onOpen={onOpen} onChoose={onChoose} onSwap={onSwap} />)}</ul>}
-                  </li>
-                ))}
+              <h2 className="mb-4 flex items-center gap-3 text-2xl font-extrabold tracking-tight print:mb-2 print:text-lg">Year {n + 1}<span className={`text-base font-medium tracking-normal ${muted}`}>{y}–{String(y + 1).slice(2)}</span><span aria-hidden className="h-px flex-1 bg-slate-300 dark:bg-white/15" /></h2>
+              <ol className={`grid grid-cols-1 gap-4 ${list.length > 1 ? 'md:grid-cols-2 print:grid-cols-2' : ''} print:gap-2`}>
+                {list.map((t) => {
+                  const { Icon, tile } = SEASONS[t.key[4]];
+                  const to = drag?.options.get(t.key);
+                  return (
+                    <li key={t.key} onDragOver={(e) => { if (to?.ok) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (to?.ok) onDrop(drag.key, to); setDrag(null); }}
+                      className={`rounded-2xl p-3 transition-[opacity,box-shadow] print:border print:border-slate-300 print:bg-white print:p-2 ${to && !to.ok && !to.current ? 'opacity-40' : ''} ${to?.ok ? 'bg-emerald-100 ring-2 ring-emerald-600 dark:bg-emerald-500/15' : 'bg-slate-200/70 dark:bg-white/[0.06]'}`}>
+                      <div className="mb-3 flex items-center gap-3 print:mb-1">
+                        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tile} print:hidden`}><Icon size={22} /></span>
+                        <h3 className="min-w-0 flex-1 text-lg font-bold leading-tight">{termName(t.key)}<span className={`block text-sm font-medium ${muted}`}>{t.skipped ? 'Off' : to?.ok ? `${to.credits} credits after the move` : `${t.cr} credits`}</span></h3>
+                        {!t.skipped && <TermMenu name={termName(t.key)} onAdd={() => onAdd(t.key)} onSkip={() => skip(t.key)} />}
+                      </div>
+                      {t.skipped
+                        ? <div className="px-1 pb-1"><p className={`text-sm ${muted}`}>Term off or work term.</p><Button className="mt-3 print:hidden" onClick={() => onChange({ ...profile, skip: profile.skip.filter((k) => k !== t.key) }, null, `${termName(t.key)} is back on.`)}>Turn back on</Button></div>
+                        : <ul className="space-y-2 print:space-y-1">{t.items.map((x) => <CourseCard key={x.item.key + x.part} entry={{ ...x, term: t.key }} kind={kinds.get(x.item.group) ?? 'open'} onOpen={onOpen} onChoose={onChoose} onSwap={onSwap} onMove={onMove} onDrag={startDrag} />)}</ul>}
+                    </li>
+                  );
+                })}
               </ol>
             </li>
           ))}
@@ -155,19 +178,23 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
 
         <aside className="space-y-8 text-sm lg:sticky lg:top-24 print:mt-6">
           <section>
-            <h2 className="text-lg font-bold">Requirements</h2>
-            <ul className={`mt-3 divide-y divide-slate-200 border-y dark:divide-white/10 ${line}`}>
-              {plan.groups.map((g) => (
-                <li key={g.id} className="flex items-start justify-between gap-4 py-2.5">
-                  <span>{g.name}{g.extra >= 0.25 && !g.spill && <span className={`block text-xs ${muted}`}>{Math.round(g.extra * 100) / 100} extra</span>}</span>
-                  {g.done >= g.need - 0.01 && g.need > 0 ? <Check size={16} className="mt-0.5 shrink-0 text-emerald-600" aria-label="Complete" /> : <span className={`shrink-0 tabular-nums ${muted}`}>{g.done ? `${g.done} of ` : ''}{g.need} cr</span>}
-                </li>
-              ))}
+            <h2 className="text-xl font-extrabold tracking-tight">Requirements</h2>
+            <ul className="mt-4 space-y-4 print:mt-2 print:space-y-1">
+              {plan.groups.map((g) => {
+                const full = g.done >= g.need - 0.01 && g.need > 0;
+                return (
+                  <li key={g.id}>
+                    <span className="flex items-start gap-2.5"><span aria-hidden className={`mt-1 h-3 w-3 shrink-0 rounded-sm ${KINDS[kinds.get(g.id)].dot}`} /><span className="flex-1 font-medium leading-snug">{g.name}{g.extra >= 0.25 && !g.spill && <span className={`block text-xs font-normal ${muted}`}>{Math.round(g.extra * 100) / 100} extra</span>}</span>
+                      {full ? <Check size={18} className="shrink-0 text-emerald-600" aria-label="Complete" /> : <span className={`shrink-0 tabular-nums ${muted}`}>{g.done ? `${g.done} of ` : ''}{g.need} cr</span>}</span>
+                    {g.done > 0 && !full && <span aria-hidden className="ml-[1.375rem] mt-1.5 block h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10 print:hidden"><span className={`block h-full ${KINDS[kinds.get(g.id)].dot}`} style={{ width: `${(g.done / g.need) * 100}%` }} /></span>}
+                  </li>
+                );
+              })}
             </ul>
           </section>
           {official && (
             <section>
-              <h2 className="text-lg font-bold">Concordia’s sequence</h2>
+              <h2 className="text-xl font-extrabold tracking-tight">Concordia’s sequence</h2>
               <p className={`mt-2 leading-relaxed ${muted}`}>{official.moved.length ? `${official.same} of ${official.of} required courses are` : `All ${official.of} required courses are`} in the term Concordia recommends{profile.entry !== 'regular' && ', after your extra first year'}.</p>
               {official.moved.length > 0 && (
                 <details className="group mt-2">
@@ -179,14 +206,14 @@ export default function PlanView({ profile, plan, message, save, signedIn, onCha
           )}
           {taken.length > 0 && (
             <section>
-              <h2 className="text-lg font-bold">Already covered</h2>
+              <h2 className="text-xl font-extrabold tracking-tight">Already covered</h2>
               <ul className="mt-3 flex flex-wrap gap-2">
                 {taken.map((i) => <li key={i.key}><button type="button" onClick={() => onOpen(i.code)} className={`min-h-8 rounded-lg border bg-white px-2.5 text-xs font-medium hover:border-slate-400 dark:bg-neutral-900 ${line}`}>{i.code.startsWith('XFER') ? `${i.cr} transfer credits` : i.code}{i.status === 'exempt' && ' (exempt)'}</button></li>)}
               </ul>
             </section>
           )}
           <details className="group print:hidden">
-            <summary className="flex cursor-pointer list-none items-center justify-between text-lg font-bold [&::-webkit-details-marker]:hidden">Good to know<ChevronDown size={18} className="transition-transform group-open:rotate-180" /></summary>
+            <summary className="flex cursor-pointer list-none items-center justify-between text-xl font-extrabold tracking-tight [&::-webkit-details-marker]:hidden">Good to know<ChevronDown size={18} className="transition-transform group-open:rotate-180" /></summary>
             <ul className={`mt-3 space-y-2.5 leading-relaxed ${muted}`}>
               {plan.assumed.length > 0 && <li>We assume you already have {plan.assumed.join(', ')}. If you still need any of them, use Edit answers.</li>}
               <li>A 200-level course needs C- or higher before you take what it opens.</li>

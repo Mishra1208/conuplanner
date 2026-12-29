@@ -220,7 +220,7 @@ export function buildPlan(profile, info = {}) {
       };
       // A swap may go a little over the pace the student picked, never over the calendar limits.
       const pinned = (i) => profile.at?.[i.key] === key;
-      const hardLimit = () => (season === 'S' ? Math.max(limit(), 8) : Math.min(FULL_LOAD[season], ...term.items.filter((x) => x.item.two).slice(0, 1).map(() => CAPSTONE_LOAD + term.items.filter((x) => x.item.two).reduce((a, x) => a + x.cr, 0))));
+      const hardLimit = () => (season === 'S' ? FULL_LOAD.S : Math.min(FULL_LOAD[season], ...term.items.filter((x) => x.item.two).slice(0, 1).map(() => CAPSTONE_LOAD + term.items.filter((x) => x.item.two).reduce((a, x) => a + x.cr, 0))));
       const before = (c) => { const i = byCode.get(c); return placed.has(i) && placed.get(i) < t; };
       const start = credits;
       const ready = (i) => {

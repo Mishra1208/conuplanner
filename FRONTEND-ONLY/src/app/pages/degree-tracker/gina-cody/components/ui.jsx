@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, Leaf, Snowflake, Sun, X } from 'lucide-react';
 
 export const card = 'rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-neutral-900';
 export const muted = 'text-slate-600 dark:text-slate-400';
@@ -12,6 +12,20 @@ export const Select = ({ className = '', ...props }) => (
     <ChevronDown size={16} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" />
   </span>
 );
+
+// One look per season and per kind of course, used on every step.
+export const SEASONS = {
+  F: { name: 'Fall', month: 'September', Icon: Leaf, tile: 'bg-orange-700 text-white', on: 'border-orange-700 bg-orange-700 text-white' },
+  W: { name: 'Winter', month: 'January', Icon: Snowflake, tile: 'bg-sky-700 text-white', on: 'border-sky-700 bg-sky-700 text-white' },
+  S: { name: 'Summer', month: 'May', Icon: Sun, tile: 'bg-yellow-400 text-slate-900', on: 'border-yellow-400 bg-yellow-400 text-slate-900' },
+};
+export const KINDS = {
+  core: { name: 'Required', plate: 'bg-burgundy text-white', dot: 'bg-burgundy dark:bg-rose-500' },
+  first: { name: 'Extra first year', plate: 'bg-amber-200 text-amber-950', dot: 'bg-amber-400' },
+  list: { name: 'Program elective', plate: 'bg-indigo-600 text-white', dot: 'bg-indigo-600 dark:bg-indigo-400' },
+  open: { name: 'Free elective', plate: 'bg-teal-700 text-white', dot: 'bg-teal-700 dark:bg-teal-400' },
+};
+export const kindOf = (group) => (!group ? 'open' : group.id === 'letter' || group.ecp ? 'first' : group.req ? 'core' : group.from ? 'list' : 'open');
 
 const STYLES = {
   primary: 'bg-burgundy text-white hover:bg-[#7a1d2f]',
@@ -78,3 +92,11 @@ export function useCatalogue() {
   return data;
 }
 export const factsFrom = (row) => (row ? { t: row[0], c: row[1], o: row[2] } : undefined);
+
+// Concordia's prerequisite sentences for courses outside our own list. Large, so it loads on demand.
+export const textOf = (entry) => (typeof entry === 'string' ? entry : (entry?.prerequisites ?? []).flat().join(', '));
+export function usePrerequisiteText() {
+  const [data, setData] = useState(null);
+  useEffect(() => { let live = true; import('@/utils/degreeEngine/data/coursePrereqs.json').then((m) => live && setData(m.default)).catch(() => {}); return () => { live = false; }; }, []);
+  return data;
+}
