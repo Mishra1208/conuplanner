@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useUser } from '@clerk/nextjs';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Check } from 'lucide-react';
 import { deleteDegreePlan, getDegreePlan, saveDegreePlan } from '@/lib/firebase/firestore';
 import { getProgram, programLabel } from '@/lib/pathfinder/programs.mjs';
 import { buildPlan } from '@/lib/pathfinder/planner.mjs';
@@ -14,6 +14,7 @@ import ElectivePicker from './components/ElectivePicker';
 import PlanView from './components/PlanView';
 import ProfileStep from './components/ProfileStep';
 import ProgramStep from './components/ProgramStep';
+import SwapDialog from './components/SwapDialog';
 import { Button, Dialog, Note, card, muted } from './components/ui';
 
 const STEPS = [['program', 'Program'], ['profile', 'About you'], ['plan', 'Your plan']];
@@ -83,27 +84,30 @@ export default function GinaCodyPathfinder() {
   return (
     <div className="pathfinder min-h-screen bg-slate-50 text-slate-900 dark:bg-black dark:text-white print:bg-white">
       <style>{'@media print { header, footer, nav { display: none !important; } body * { visibility: hidden; } .pathfinder, .pathfinder * { visibility: visible; } @page { margin: 12mm; } }'}</style>
-      <div className="mx-auto max-w-7xl px-4 pb-28 pt-10 sm:px-6 print:p-0">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between print:hidden">
-          <div>
-            <Link href="/pages/degree-tracker" className={`inline-flex items-center gap-1 text-sm font-medium hover:underline ${muted}`}><ArrowLeft size={15} />Change faculty</Link>
-            <h1 className="mt-1 text-xl font-bold">Gina Cody Degree Pathfinder</h1>
-          </div>
-          <ol className="flex gap-1 text-sm" aria-label="Steps">
+      <div className="mx-auto max-w-6xl px-4 pb-28 pt-8 sm:px-6 print:p-0">
+        <div className="mb-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-b border-slate-200 pb-4 dark:border-white/10 print:hidden">
+          <Link href="/pages/degree-tracker" className={`inline-flex min-h-10 items-center gap-1.5 text-sm font-medium hover:text-burgundy dark:hover:text-rose-300 ${muted}`}><ArrowLeft size={15} />All faculties</Link>
+          <ol className="flex items-center gap-1 text-sm sm:gap-2" aria-label="Steps">
             {STEPS.map(([id, label], n) => (
-              <li key={id}><button type="button" disabled={n > 0 && !program} aria-current={step === id ? 'step' : undefined} onClick={() => go(id)} className={`min-h-10 rounded-xl px-3 font-semibold disabled:opacity-40 ${step === id ? 'bg-burgundy text-white' : n < at ? 'text-burgundy dark:text-rose-300' : muted}`}>{n + 1}. {label}</button></li>
+              <li key={id} className="flex items-center gap-1 sm:gap-2">
+                {n > 0 && <span aria-hidden className={`h-px w-3 sm:w-8 ${n <= at ? 'bg-burgundy' : 'bg-slate-300 dark:bg-white/20'}`} />}
+                <button type="button" disabled={n > 0 && !program} aria-current={step === id ? 'step' : undefined} onClick={() => go(id)} className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-1.5 font-medium disabled:cursor-not-allowed ${step === id ? 'text-slate-900 dark:text-white' : `${muted} enabled:hover:text-slate-900 dark:enabled:hover:text-white`}`}>
+                  <span aria-hidden className={`grid h-6 w-6 place-items-center rounded-full text-xs font-semibold ${step === id ? 'bg-burgundy text-white' : n < at ? 'bg-burgundy/10 text-burgundy dark:bg-burgundy/40 dark:text-rose-100' : 'bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>{n < at ? <Check size={13} /> : n + 1}</span>
+                  <span className={step === id ? '' : 'sr-only sm:not-sr-only'}>{label}</span>
+                </button>
+              </li>
             ))}
           </ol>
         </div>
 
         {step === 'program' && local && (
-          <div className={`${card} mb-4 flex flex-wrap items-center justify-between gap-4 p-5`}>
+          <div className={`${card} mb-10 flex flex-wrap items-center justify-between gap-4 px-5 py-4`}>
             <div><p className="font-semibold">Continue where you left off</p><p className={`text-sm ${muted}`}>{programLabel(getProgram(local.profile.programId))}, kept on this device</p></div>
             <div className="flex gap-2"><Button look="primary" onClick={() => open(local)}>Continue</Button><Button look="quiet" onClick={clearDraft}>Clear</Button></div>
           </div>
         )}
         {step === 'program' && saved && (
-          <div className={`${card} mb-8 flex flex-wrap items-center justify-between gap-4 p-5`}>
+          <div className={`${card} mb-10 flex flex-wrap items-center justify-between gap-4 px-5 py-4`}>
             {resume ? (
               <div><p className="font-semibold">Plan saved to your account</p><p className={`text-sm ${muted}`}>{programLabel(getProgram(resume.profile.programId))}{resume.old && '. It comes from the older Pathfinder, so check your answers when it opens.'}</p></div>
             ) : <div><p className="font-semibold">Your saved plan needs a fresh start</p><p className={`text-sm ${muted}`}>The older Pathfinder did not save your program option. Pick your program below.</p></div>}
@@ -118,7 +122,7 @@ export default function GinaCodyPathfinder() {
         {step === 'profile' && program && <ProfileStep profile={profile} years={YEARS} onChange={change} onChoose={(group, done) => setDialog({ type: 'choose', group, done })} onBack={() => go('program')} onDone={() => go('plan')} />}
         {step === 'plan' && plan && (
           <PlanView profile={profile} plan={plan} message={message} signedIn={!!user} save={{ status: saveStatus, run: save }} onChange={change}
-            onOpen={(code) => setDialog({ type: 'course', code })} onChoose={(group) => setDialog({ type: 'choose', group })} onAdd={(term) => setDialog({ type: 'add', term })}
+            onOpen={(code) => setDialog({ type: 'course', code })} onSwap={(code) => setDialog({ type: 'swap', code })} onChoose={(group) => setDialog({ type: 'choose', group })} onAdd={(term) => setDialog({ type: 'add', term })}
             onEdit={() => go('profile')} onReport={() => setDialog({ type: 'report' })} />
         )}
       </div>
@@ -131,7 +135,8 @@ export default function GinaCodyPathfinder() {
       )}
 
       {dialog?.type === 'choose' && <ElectivePicker profile={profile} groupId={dialog.group} done={dialog.done} onClose={close} onChange={(next, code) => change(next, code, dialog.done || code.startsWith('XFER') ? '' : `${code} added to your plan.`)} />}
-      {dialog?.type === 'course' && plan && <CourseDialog key={dialog.code} profile={profile} plan={plan} code={dialog.code} onChange={change} onClose={close} />}
+      {dialog?.type === 'course' && plan && <CourseDialog key={dialog.code} profile={profile} plan={plan} code={dialog.code} onChange={change} onSwap={(code) => setDialog({ type: 'swap', code })} onClose={close} />}
+      {dialog?.type === 'swap' && plan && <SwapDialog key={dialog.code} profile={profile} plan={plan} code={dialog.code} onChange={change} onClose={close} />}
       {dialog?.type === 'add' && <AddCourse profile={profile} term={dialog.term} groups={plan.groups} onChange={change} onClose={close} />}
       {dialog?.type === 'report' && <BugReport program={programLabel(program)} entry={profile.entry} onClose={close} />}
       {dialog?.type === 'forget' && (

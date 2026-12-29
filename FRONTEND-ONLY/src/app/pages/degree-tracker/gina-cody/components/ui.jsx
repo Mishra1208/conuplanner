@@ -1,10 +1,17 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 
 export const card = 'rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-neutral-900';
 export const muted = 'text-slate-600 dark:text-slate-400';
 export const field = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/20 dark:border-white/15 dark:bg-neutral-950 dark:text-white sm:text-sm';
+
+export const Select = ({ className = '', ...props }) => (
+  <span className={`relative mt-1.5 block ${className}`}>
+    <select className={`${field} cursor-pointer appearance-none pr-9`} {...props} />
+    <ChevronDown size={16} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" />
+  </span>
+);
 
 const STYLES = {
   primary: 'bg-burgundy text-white hover:bg-[#7a1d2f]',
@@ -55,9 +62,9 @@ export function Dialog({ title, subtitle, onClose, children, footer }) {
 
 export function Choice({ name, checked, onChange, title, children }) {
   return (
-    <label className={`flex cursor-pointer gap-3 rounded-xl border p-4 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-burgundy ${checked ? 'border-burgundy bg-burgundy/5 dark:bg-burgundy/20' : 'border-slate-200 hover:border-slate-400 dark:border-white/10 dark:hover:border-white/30'}`}>
-      <input type="radio" name={name} checked={checked} onChange={onChange} className="mt-1 h-4 w-4 shrink-0 accent-[#912338]" />
-      <span><span className="block font-semibold text-slate-900 dark:text-white">{title}</span>{children && <span className={`mt-1 block text-sm ${muted}`}>{children}</span>}</span>
+    <label className={`flex cursor-pointer gap-3 rounded-xl border p-4 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-burgundy ${checked ? 'border-burgundy bg-burgundy/5 ring-1 ring-burgundy dark:bg-burgundy/20' : 'border-slate-200 hover:border-slate-400 dark:border-white/10 dark:hover:border-white/30'}`}>
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="mt-0.5 h-4 w-4 shrink-0 accent-[#912338]" />
+      <span><span className="block font-semibold text-slate-900 dark:text-white">{title}</span>{children && <span className={`mt-1 block leading-relaxed ${muted}`}>{children}</span>}</span>
     </label>
   );
 }
