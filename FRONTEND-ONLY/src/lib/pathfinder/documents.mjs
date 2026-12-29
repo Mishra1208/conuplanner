@@ -48,7 +48,55 @@ const DOCUMENTS = {
   chemical: { page: PAGES.chemical, files: [['Fall start', `${CME}Fall_Regular_Sequence_updated_Nov_16.pdf`], ['Winter start', `${CME}Winter_Regular_Sequence_updated_Nov_16.pdf`], ['Co-op, fall start', `${CME}Fall_CoOp_Sequence_updated_Nov_16.pdf`], ['Co-op, winter start', `${CME}Winter_Co-op.pdf`]], changes: `${CME}Curriculum_Letter_February_2026.pdf` },
 };
 
-export function documentsFor(programId, entry = 'regular') {
+// John Molson: the worksheet for each entry type and the flowchart with prerequisites. Links copied from its worksheets page the same day.
+const JMSB = 'https://www.concordia.ca/content/dam/jmsb/docs/programs/undergraduate/';
+const JMSB_PAGE = 'https://www.concordia.ca/jmsb/programs/undergraduate/bachelor/students/course-registration/worksheets.html';
+const MINORS_PAGE = 'https://www.concordia.ca/jmsb/programs/undergraduate/bachelor/program-structure/minors.html';
+const SHEETS = `${JMSB}degree-worksheets/2026-2027/`;
+const bcomm = (flowchart, regular, mature, ecp, hint) => ({
+  regular: `90-Credit/${regular}`, mature: `108-Credit/${mature}`, ecp: `120-Credit/${ecp}`,
+  flowchart: { name: 'Prerequisite flowchart', url: `${JMSB}flowcharts/2026-2027/${flowchart}`, hint },
+});
+// These two flowcharts still list an earlier set of major courses.
+const OLDER = 'PDF. Its list of major courses differs from the calendar, which we follow.';
+const JMSB_DOCUMENTS = {
+  accountancy: bcomm('ACCO-Major-2026-2027-Updated.pdf', '90-credits-BComm-Accountancy_2026-2027.pdf', '108-Credits-BComm-Accountancy_2026-2027.pdf', '120-credits-BComm-Accountancy_2026-2027.pdf'),
+  btm: bcomm('BTM-Major_2026.pdf', '90-credits-BComm-BTM_2026-2027.pdf', '108-Credits-BComm-BTM_2026-2027.pdf', '120-credits-BComm-BTM_2026-2027.pdf', OLDER),
+  supply: bcomm('SCOM-Major-2026.pdf', '90-credits-BComm-SCOM_2026-2027-.pdf', '108-Credits-BComm-SCOM_2026-2027-.pdf', '120-credits-BComm-SCOM_2026-2027.pdf', OLDER),
+  analytics: bcomm('BANA-Major_2026.pdf', '90-credits-BComm-BANA_2026-2027.pdf', '108-Credits-BComm-BANA_2026-2027.pdf', '120-credits-BComm-BANA-2026-2027.pdf'),
+  economics: bcomm('ECON-Major_2026.pdf', '90-credits-BComm-Economics2026-2027.pdf', '108-Credits-BComm-Economics2026-2027.pdf', '120-credits-BComm-Economics-2026-2027.pdf'),
+  finance: bcomm('FINA-Major_2026-2027.pdf', '90-credits-BComm-finance_2026-2027.pdf', '108-Credits-BComm-finance_2026-2027.pdf', '120-credits-BComm-Finance_2026-2027.pdf'),
+  hrm: bcomm('HRM-Major_2026-2027.pdf', '90-Credits-BComm-HRM_2026-2027.pdf', '108-Credits-BComm-HRM_2026-2027.pdf', '120-Credits-BComm-HRM_2026-2027.pdf'),
+  ib: bcomm('IBUS-Major_2026.pdf', '90-credits-BComm-IB_2026-2027.pdf', '108-Credits-BComm-IB_2026-2027.pdf', '120-credits-BComm-IB_2026-2027.pdf'),
+  management: bcomm('MANA-Major_2026-2027.pdf', '90-Credits-BComm-Management_2026-2027.pdf', '108-Credits-BComm-Management_2026-2027.pdf', '120-Credits-BComm-Management_2026-2027.pdf'),
+  marketing: bcomm('MARK-Major_2026-2027.pdf', '90-Credits-BComm-Marketing_2026-2027.pdf', '108-credits-BComm-Marketing_2026-2027.pdf', '120-Credits-BComm-Marketing_2026-2027.pdf'),
+  'business-minor': { regular: 'Minor/Minor-in-Business-Studies_2026-2027.pdf' },
+  'business-cert': { regular: 'Certificate/30-Credits-Business-Studies-Cert_2026-2027.pdf' },
+  'accountancy-cert': { regular: 'Certificate/30-Credits-Accountancy-Cert_2026-2027.pdf' },
+  'foundations-cert': { regular: 'Certificate/30-Credits-Cert-Foundations-for-Business_2026-2027.pdf' },
+};
+const HONOURS = { 'accountancy-honours': ['ACCO', 'accountancy'], 'finance-honours': ['FINA', 'finance'], 'management-honours': ['MANA', 'management'] };
+
+function jmsbDocuments(programId, entry, second) {
+  const files = [];
+  const [dept, field] = HONOURS[programId] ?? [];
+  if (dept) {
+    // Concordia has not posted 2026-27 honours worksheets, and its 120-credit Accountancy link opens the 90-credit one.
+    const size = { regular: '90-credits', mature: '108-Credits', ecp: dept === 'ACCO' ? null : '120-credits' }[entry];
+    if (size) files.push({ name: 'Honours worksheet, 2025–26', url: `${JMSB}degree-worksheets/2025-2026/${dept}/HONS-${size}-BComm-${dept}_2025-2026.pdf`, hint: 'PDF. The newest one Concordia has posted.' });
+    files.push(JMSB_DOCUMENTS[field].flowchart);
+  } else {
+    const d = JMSB_DOCUMENTS[programId];
+    files.push({ name: d.flowchart ? 'Degree worksheet' : 'Program worksheet', url: SHEETS + (d[entry] ?? d.regular) });
+    if (d.flowchart) files.push(d.flowchart);
+  }
+  const other = JMSB_DOCUMENTS[second]?.flowchart;
+  if (other) files.push({ ...other, name: 'Flowchart of your second major' });
+  return { page: JMSB_PAGE, rules: null, more: second?.startsWith('m-') ? MINORS_PAGE : null, files };
+}
+
+export function documentsFor(programId, entry = 'regular', second = '') {
+  if (JMSB_DOCUMENTS[programId] || HONOURS[programId]) return jmsbDocuments(programId, entry, second);
   const d = DOCUMENTS[programId];
   const files = [...(entry !== 'regular' && d[entry] ? [d[entry]] : []), ...d.files, ...(d.changes ? [['What changed for 2026–27', d.changes]] : [])];
   // No PDF for the extra first year of these engineering programs, only the calendar page.

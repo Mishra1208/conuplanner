@@ -1,5 +1,5 @@
 // Swaps one course for another in a given term, and refuses anything that breaks a rule.
-import { buildPlan, groupsFor, nextTerm, termIndex, termName } from './planner.mjs';
+import { buildPlan, earned as earnedFor, earnText, groupsFor, nextTerm, termIndex, termName } from './planner.mjs';
 import { getProgram } from './programs.mjs';
 import { choose, removeCourse } from './profile.mjs';
 import { canChoose, course } from './rules.mjs';
@@ -29,7 +29,7 @@ export function blocker(profile, plan, code, term, moved, { facts, text } = {}) 
   const f = course(code) ?? facts;
   if (!f) return 'We have no information about this course.';
   const season = term[4], first = starts(plan), last = ends(plan);
-  const owned = new Set([...plan.assumed, ...profile.done, ...profile.exempt]);
+  const owned = new Set([...plan.assumed, ...(getProgram(profile.programId)?.waive ?? []), ...profile.done, ...profile.exempt]);
   const before = (c) => owned.has(c) || (c !== moved && last.has(c) && termIndex(last.get(c)) < termIndex(term));
   const by = (c) => before(c) || (c !== moved && first.has(c) && termIndex(first.get(c)) <= termIndex(term));
   const names = (o) => o.join(' or ');
@@ -53,7 +53,11 @@ export function blocker(profile, plan, code, term, moved, { facts, text } = {}) 
     const earned = plan.items.filter((i) => i.counts && !ecp.has(i.group) && (i.status === 'done' || (i.key !== moved && last.has(i.key) && termIndex(last.get(i.key)) < termIndex(term)))).reduce((a, i) => a + i.cr, 0);
     if (earned < f.m) return `You need ${f.m} program credits first. You would have ${Math.round(earned * 100) / 100}.`;
   }
-  if (Number(code.split(' ')[1][0]) >= 4) {
+  for (const rule of (getProgram(profile.programId)?.credits ?? 90) >= 90 ? f.e ?? [] : []) {
+    const got = earnedFor(plan.items, rule, code, (i) => i.key !== moved && (i.status === 'done' || (last.has(i.key) && termIndex(last.get(i.key)) < termIndex(term) + (rule.by ? 1 : 0))));
+    if (got < rule.n) return `You need ${earnText(rule)} first. You would have ${got}.`;
+  }
+  if (plan.strict && Number(code.split(' ')[1][0]) >= 4) {
     const early = plan.items.filter((i) => i.code && !i.chosen && i.level === 200 && i.counts && i.status === 'plan' && !before(i.code)).map((i) => i.code);
     if (early.length) return `400-level courses come after all required 200-level courses. Still to do: ${early.join(', ')}.`;
   }

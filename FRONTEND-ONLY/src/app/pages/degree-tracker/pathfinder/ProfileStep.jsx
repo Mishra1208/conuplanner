@@ -1,9 +1,11 @@
 'use client';
 import { Check, ChevronDown } from 'lucide-react';
+import { FACULTIES } from '@/lib/pathfinder/faculties.mjs';
+import { minorsFor, secondMajorsFor, secondOf } from '@/lib/pathfinder/jmsb.mjs';
 import { ENTRY, getProgram, programLabel } from '@/lib/pathfinder/programs.mjs';
-import { assumedCourses, officialPace } from '@/lib/pathfinder/planner.mjs';
+import { assumedCourses, groupsFor, loadFor, officialPace } from '@/lib/pathfinder/planner.mjs';
 import { SEQUENCES } from '@/lib/pathfinder/sequences.mjs';
-import { applyLetter, setEntry } from '@/lib/pathfinder/profile.mjs';
+import { applyLetter, setEntry, setSecond } from '@/lib/pathfinder/profile.mjs';
 import DoneCourses from './DoneCourses';
 import LetterBox from './LetterBox';
 import { Button, Choice, Note, SEASONS, Select, card, muted } from './ui';
@@ -25,7 +27,7 @@ const Fold = ({ title, hint, open, children }) => (
   </details>
 );
 
-export default function ProfileStep({ profile, years, onChange, onChoose, onBack, onDone }) {
+export default function ProfileStep({ faculty, profile, years, onChange, onChoose, onBack, onDone }) {
   const program = getProgram(profile.programId);
   const assumed = assumedCourses(profile);
   const extra = (kind) => ENTRY[kind][program.entry].reduce((a, g) => a + g.cr, 0);
@@ -34,7 +36,10 @@ export default function ProfileStep({ profile, years, onChange, onChoose, onBack
   const move = (start) => set({ start, skip: [], notBefore: {}, added: {} });
   const summerStart = Object.keys(SEQUENCES[program.id]?.W ?? {}).some((k) => k[1] === 'S');
   const pace = officialPace(program.id);
-  const paces = [...new Map([[9, 'about 3 courses'], [12, 'about 4 courses'], [15, 'about 5 courses'], [18, 'heavy'], [pace, 'usual pace'], ...([9, 12, 15, 18, pace].includes(profile.cap) ? [] : [[profile.cap, 'your choice']])])].sort((a, b) => a[0] - b[0]);
+  const load = loadFor(program);
+  const second = secondOf(profile, program);
+  const shared = groupsFor(profile).find((g) => g.id === 'shared');
+  const paces = [...new Map([[3, '1 course'], [6, '2 courses'], [9, 'about 3 courses'], [12, 'about 4 courses'], [15, 'about 5 courses'], [18, 'heavy'], [pace, 'usual pace'], ...([9, 12, 15, 18, pace].includes(profile.cap) ? [] : [[profile.cap, 'your choice']])])].filter(([n]) => n <= load.F && (load.F === 6 || n > 6)).sort((a, b) => a[0] - b[0]);
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-4xl font-extrabold tracking-tight">How are you starting?</h1>
@@ -44,16 +49,32 @@ export default function ProfileStep({ profile, years, onChange, onChoose, onBack
         {program.entry && (
           <Section title="Your admission" hint="It is written on your offer letter.">
             <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Type of admission">
-              <Choice name="entry" checked={profile.entry === 'regular'} onChange={() => onChange(setEntry(profile, 'regular'))} title="Regular">{program.credits} credits. You finished CEGEP with the right maths and science.</Choice>
+              <Choice name="entry" checked={profile.entry === 'regular'} onChange={() => onChange(setEntry(profile, 'regular'))} title="Regular">{program.credits} credits. {FACULTIES[faculty].regular}</Choice>
               <Choice name="entry" checked={profile.entry === 'ecp'} onChange={() => onChange(setEntry(profile, 'ecp'))} title="Extended Credit (ECP)">{program.credits + extra('ecp')} credits. Common from outside Quebec or straight from high school.</Choice>
-              <Choice name="entry" checked={profile.entry === 'mature'} onChange={() => onChange(setEntry(profile, 'mature'))} title="Mature Entry">Admitted on age and experience, without a finished CEGEP diploma.</Choice>
+              <Choice name="entry" checked={profile.entry === 'mature'} onChange={() => onChange(setEntry(profile, 'mature'))} title="Mature Entry">{faculty === 'jmsb' && `${program.credits + extra('mature')} credits. `}Admitted on age and experience, without a finished CEGEP diploma.</Choice>
             </div>
             {profile.entry === 'mature' && program.entry === 'health' && <Note tone="warn" className="mt-4">Some of these extra courses may fit inside your 90 credits, so your total can be lower than shown. The minimum is 108 credits. Confirm with your advisor.</Note>}
             {profile.entry === 'mature' && program.entry === 'eng' && <Note className="mt-4">You take the courses you are missing on top of the 120 credits. If your letter gives you credit for some of them, add that below.</Note>}
-            {assumed.length > 0 && <Note tone="warn" className="mt-4"><b>We assume you already have</b> {assumed.join(', ')}. If your letter says you still have to take any of them, add your letter below.</Note>}
+            {assumed.length > 0 && <Note tone="warn" className="mt-4"><b>We assume you already have</b> {assumed.join(', ')}. If your letter says you still have to take any of them, add your letter below.{faculty === 'jmsb' && ' They can take the place of electives, so your degree can stay at 90 credits.'}</Note>}
           </Section>
         )}
-        {!program.entry && assumed.length > 0 && <Section title="Before you start"><p className={`text-sm ${muted}`}>We assume you already have {assumed.join(', ')}. These usually come from your main degree.</p></Section>}
+        {!program.entry && assumed.length > 0 && <Section title="Before you start"><p className={`text-sm ${muted}`}>We assume you already have {assumed.join(', ')}. {faculty === 'jmsb' ? 'You need them to be admitted.' : 'These usually come from your main degree.'}</p></Section>}
+
+        {program.about && <Section title="Good to know first"><p className={`text-sm leading-relaxed ${muted}`}>{program.about}</p></Section>}
+
+        {program.second && (
+          <Section title="Minor or second major" hint="Optional. You can change it later.">
+            <label className="text-sm font-medium">Add to your {program.name} major
+              <Select value={second?.id ?? ''} onChange={(e) => onChange(setSecond(profile, e.target.value))}>
+                <option value="">Nothing, keep 12 open elective credits</option>
+                <optgroup label="Minors, 12 credits">{minorsFor(program).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</optgroup>
+                <optgroup label="Second majors, 24 credits">{secondMajorsFor(program).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</optgroup>
+              </Select>
+            </label>
+            {second && <p className={`mt-3 text-sm leading-relaxed ${muted}`}>{second.degree ? 'A second major replaces your open electives and brings the degree to 102 credits before any extra first-year courses. You cannot add a business minor as well.' : 'The minor uses your 12 open elective credits, so your degree does not get longer.'}</p>}
+            {shared && <Note tone="warn" className="mt-4">{shared.note}</Note>}
+          </Section>
+        )}
 
         <Section title={profile.done.length ? 'First term to plan' : 'Your start and pace'} hint="Already studying? Pick your next term, then mark what you passed below.">
           <fieldset>
@@ -77,7 +98,7 @@ export default function ProfileStep({ profile, years, onChange, onChoose, onBack
             </label>
             <label className="text-sm font-medium">Summers
               <Select value={profile.summer} onChange={(e) => set({ summer: e.target.value })}>
-                <option value="needed">Only if a course needs it</option><option value="light">Up to 6 credits</option><option value="full">Up to 14 credits</option>
+                <option value="needed">Only if a course needs it</option><option value="light">Up to 6 credits</option>{load.S > 6 && <option value="full">Up to {load.S} credits</option>}
               </Select>
             </label>
           </div>

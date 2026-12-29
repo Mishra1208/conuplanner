@@ -21,7 +21,7 @@ function waitingFor(plan, item) {
     for (const i of plan.items) {
       if (out.has(i.key) || i.status !== 'plan') continue;
       const linked = [...i.pre, ...i.co].some((o) => o.some((c) => out.has(c)));
-      if (linked || (i.level >= 400 && item.level === 200) || i.min > 0) { out.add(i.key); grew = true; }
+      if (linked || (plan.strict && i.level >= 400 && item.level === 200) || i.min > 0 || i.earn.length) { out.add(i.key); grew = true; }
     }
   }
   return out;
@@ -31,7 +31,9 @@ function waitingFor(plan, item) {
 function boxBlocker(plan, item, term) {
   const season = term[4], first = starts(plan);
   if (item.terms && !item.terms.includes(season)) return `These electives are not usually offered in ${SEASON[season]}.`;
-  if (item.level >= 400 && plan.items.some((i) => i.code && !i.chosen && i.counts && i.level === 200 && i.status === 'plan' && !(termIndex(first.get(i.key) ?? '9999F') < termIndex(term)))) return 'These electives come after all required 200-level courses.';
+  const wait = item.pre.filter((o) => !o.some((c) => plan.assumed.includes(c) || !plan.items.some((i) => i.code === c && i.status === 'plan') || termIndex(first.get(c) ?? '9999F') < termIndex(term)));
+  if (wait.length) return `These electives come after ${wait.flat().join(' and ')}.`;
+  if (plan.strict && item.level >= 400 && plan.items.some((i) => i.code && !i.chosen && i.counts && i.level === 200 && i.status === 'plan' && !(termIndex(first.get(i.key) ?? '9999F') < termIndex(term)))) return 'These electives come after all required 200-level courses.';
   if (item.min) {
     const earned = plan.items.filter((i) => i.counts && !i.ecp && (i.status === 'done' || (i.key !== item.key && first.has(i.key) && termIndex(first.get(i.key)) + (i.two ? 1 : 0) < termIndex(term)))).reduce((a, i) => a + i.cr, 0);
     if (earned < item.min) return `You need about ${item.min} program credits first. You would have ${round(earned)}.`;

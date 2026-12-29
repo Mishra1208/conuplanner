@@ -1,7 +1,7 @@
 'use client';
 import { useMemo } from 'react';
 import { ArrowLeftRight, CalendarDays } from 'lucide-react';
-import { termName } from '@/lib/pathfinder/planner.mjs';
+import { earnText, termName } from '@/lib/pathfinder/planner.mjs';
 import { removeCourse, setStatus } from '@/lib/pathfinder/profile.mjs';
 import { offered } from './ElectivePicker';
 import { Button, Dialog, Note, muted } from './ui';
@@ -39,12 +39,13 @@ export default function CourseDialog({ profile, plan, code, onChange, onMove, on
           <Row label="Take first">{item.pre.length ? rule(item.pre) : 'Nothing listed'}</Row>
           {item.co.length > 0 && <Row label="Take before or at the same time">{rule(item.co)}</Row>}
           {item.min > 0 && <Row label="Credits needed first">{item.min} program credits</Row>}
+          {item.earn.length > 0 && <Row label="Also needed first">{item.earn.map(earnText).join(', ')}{item.earn.some((r) => r.by) && ', counting the same term'}</Row>}
           <Row label="Usually offered">{offered(item.terms)}</Row>
           {unlocks.length > 0 && <Row label={`Opens ${unlocks.length} more ${unlocks.length === 1 ? 'course' : 'courses'}`}><span className="font-normal">{unlocks.join(', ')}</span></Row>}
         </dl>
       )}
       {item.note && <Note tone="warn" className="mt-3">{item.note}</Note>}
-      {item.level === 200 && unlocks.length > 0 && item.status === 'plan' && <Note className="mt-3">You need C- or higher here before you can take the courses it opens.</Note>}
+      {plan.strict && item.level === 200 && unlocks.length > 0 && item.status === 'plan' && <Note className="mt-3">You need C- or higher here before you can take the courses it opens.</Note>}
       {item.unknown && <Note className="mt-3">Check the prerequisites of this course on Concordia’s site.</Note>}
       {term && item.status === 'plan' && (
         <div className="mt-4 grid gap-2 sm:grid-cols-2">

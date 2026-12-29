@@ -1,16 +1,18 @@
 // Builds a term-by-term plan. Pure functions: no React, no network, no dates read from the clock.
-import COURSES from './courses.json' with { type: 'json' };
-import { ENTRY, getProgram } from './programs.mjs';
+import COURSES from './courses.mjs';
+import { combine, secondOf } from './jmsb.mjs';
+import { ENTRY, getProgram, isJmsb } from './programs.mjs';
 import { SEQUENCES, officialTerms } from './sequences.mjs';
 
 const SEASONS = ['W', 'S', 'F'];
 const SEASON_NAME = { W: 'Winter', S: 'Summer', F: 'Fall' };
 const FULL_LOAD = { F: 19, W: 19, S: 14 }; // calendar 71.10.4
+const JMSB_LOAD = { F: 15, W: 15, S: 12 }; // JMSB worksheets, and calendar 61.22.2 for summer
 const CAPSTONE_LOAD = 14; // other credits allowed beside a capstone
 const EPS = 0.001;
 
 export const DEFAULT_PROFILE = {
-  v: 2, programId: '', entry: 'regular', start: '', cap: 15, summer: 'needed',
+  v: 2, programId: '', second: '', entry: 'regular', start: '', cap: 15, summer: 'needed',
   done: [], exempt: [], letter: [], choices: {}, notBefore: {}, at: {}, hold: null, alt: [], skip: [], added: {},
 };
 
@@ -23,17 +25,29 @@ export const termIndex = (key) => Number(key.slice(0, 4)) * 3 + SEASONS.indexOf(
 const level = (code) => Number(code.split(' ')[1][0]) * 100;
 const round = (n) => Math.round(n * 100) / 100;
 
+export const loadFor = (program) => program?.load ?? (isJmsb(program) ? JMSB_LOAD : FULL_LOAD);
+
 export function groupsFor(profile) {
   const program = getProgram(profile.programId);
   if (!program) return [];
   const extra = program.entry && profile.entry !== 'regular' ? ENTRY[profile.entry]?.[program.entry] ?? [] : [];
   const used = (code) => profile.alt?.includes(code) || profile.done.includes(code) || profile.exempt.includes(code);
-  const groups = program.groups.map((g) => (g.alt ? { ...g, req: g.req.map((c) => (g.alt[c] && used(g.alt[c]) ? g.alt[c] : c)) } : g));
-  return [...extra.map((g) => ({ ...g, ecp: true })), ...groups];
+  const base = isJmsb(program) ? jmsbGroups(profile, program) : program.groups;
+  const groups = base.map((g) => (g.alt ? { ...g, req: g.req.map((c) => (g.alt[c] && used(g.alt[c]) ? g.alt[c] : c)) } : g));
+  const all = [...extra.map((g) => ({ ...g, ecp: true })), ...groups];
+  if (!isJmsb(program)) return all;
+  // What the student arrives with cannot be chosen again, and Finance students get no credit for IBUS 382.
+  const own = assumedCourses(profile);
+  const ban = [program.field, profile.second].some((x) => ['finance', 'm-finance'].includes(x)) ? ['IBUS 382', 'FINA 382'] : [];
+  return all.map((g) => (g.req ? g : { ...g, own, ban, ...(g.from ? { from: g.from.filter((c) => !ban.includes(c)) } : {}) }));
 }
+
+const jmsbGroups = (profile, program) => combine(program, secondOf(profile, program));
 
 // The heaviest Fall or Winter term in Concordia's own sequence, so the default pace can follow it.
 export function officialPace(programId) {
+  const program = getProgram(programId);
+  if (isJmsb(program)) return loadFor(program).F;
   const terms = Object.entries(SEQUENCES[programId]?.F ?? {}).filter(([k]) => k[1] !== 'S');
   let carry = 0;
   const loads = terms.map(([, codes]) => {
@@ -47,6 +61,7 @@ export function officialPace(programId) {
 // Courses Concordia expects a regular student to arrive with.
 export function assumedCourses(profile) {
   const program = getProgram(profile.programId);
+  if (program?.assume) return program.assume.filter((c) => !profile.letter.includes(c));
   if (program?.id === 'cs-minor') return ['MATH 203', 'MATH 204', 'MATH 205'];
   if (!program?.entry || profile.entry !== 'regular') return [];
   const core = ENTRY.ecp[program.entry][0].req;
@@ -84,14 +99,16 @@ export function requirements(profile, info = {}) {
   const push = (g, code, chosen) => {
     const f = facts(code);
     const status = done.has(code) ? 'done' : exempt.has(code) ? 'exempt' : 'plan';
-    items.push({ key: code, code, title: f.t, cr: f.c, group: g.id, ecp: !!g.ecp, chosen, status, terms: f.o, pre: f.p ?? [], co: f.q ?? [], min: partOfDegree ? 0 : f.m ?? 0, two: !!f.two, note: f.n, level: level(code), counts: g.counts !== false });
+    items.push({ key: code, code, title: f.t, cr: f.c, group: g.id, ecp: !!g.ecp, chosen, status, terms: f.o, pre: f.p ?? [], co: f.q ?? [], min: partOfDegree ? 0 : f.m ?? 0, earn: partOfDegree ? [] : f.e ?? [], two: !!f.two, note: f.n, level: level(code), counts: g.counts !== false });
     return { cr: f.c, status };
   };
-  const ordered = [...groupsFor(profile)].sort((a, b) => (a.id === 'general') - (b.id === 'general'));
+  const all = groupsFor(profile);
+  const required = new Set(all.flatMap((g) => g.req ?? []));
+  const ordered = [...all].sort((a, b) => (a.id === 'general') - (b.id === 'general'));
   for (const g of ordered) {
     const need = Math.max(0, round(g.cr - (spilled[g.id] ?? 0)));
     let have = 0, finished = 0, freed = 0;
-    for (const code of g.req ?? profile.choices[g.id] ?? []) {
+    for (const code of g.req ?? (profile.choices[g.id] ?? []).filter((c) => !required.has(c))) {
       const x = push(g, code, !g.req);
       if (x.status === 'exempt') { freed += x.cr; if (g.req) have += x.cr; continue; }
       have += x.cr;
@@ -99,7 +116,7 @@ export function requirements(profile, info = {}) {
     }
     if (g.req) replace += freed;
     const left = round(need - have);
-    splitCredits(left, g.from).forEach((cr, i) => items.push({ key: `${g.id}#${i + 1}`, slot: g.id, title: g.name, cr, group: g.id, ecp: !!g.ecp, status: 'plan', terms: g.from && !g.ecp ? 'FW' : '', pre: [], co: [], min: slotMin(profile, g), level: g.from && !g.ecp ? slotLevel(profile, g) : 200, counts: true }));
+    splitCredits(left, g.from).forEach((cr, i) => items.push({ key: `${g.id}#${i + 1}`, slot: g.id, title: g.name, cr, group: g.id, ecp: !!g.ecp, status: 'plan', terms: g.from && !g.ecp ? 'FW' : '', pre: (g.after ?? []).map((c) => [c]), co: [], earn: [], subject: subjectOf(g), min: slotMin(profile, g), level: g.from && !g.ecp ? slotLevel(profile, g) : 200, counts: true }));
     if (g.spill && left < -EPS) spilled[g.spill] = round((spilled[g.spill] ?? 0) - left);
     const off = g.req ? freed : 0;
     groups.push({ ...g, need: round(need - off), have: round(have - off), done: round(finished), extra: Math.max(0, -left) });
@@ -108,7 +125,7 @@ export function requirements(profile, info = {}) {
     const g = { id: 'replace', name: 'Credits to replace exempted courses', cr: round(replace), rule: 'advisor' };
     let have = 0, finished = 0;
     for (const code of profile.choices.replace ?? []) { const x = push(g, code, true); if (x.status !== 'exempt') { have += x.cr; if (x.status === 'done') finished += x.cr; } }
-    splitCredits(round(replace - have)).forEach((cr, i) => items.push({ key: `replace#${i + 1}`, slot: 'replace', title: g.name, cr, group: 'replace', status: 'plan', terms: '', pre: [], co: [], min: 0, level: 200, counts: true }));
+    splitCredits(round(replace - have)).forEach((cr, i) => items.push({ key: `replace#${i + 1}`, slot: 'replace', title: g.name, cr, group: 'replace', status: 'plan', terms: '', pre: [], co: [], earn: [], min: 0, level: 200, counts: true }));
     groups.push({ ...g, need: g.cr, have: round(have), done: round(finished), extra: Math.max(0, round(have - replace)) });
   }
   // Courses named in the offer letter that the program itself does not include.
@@ -127,9 +144,23 @@ export function requirements(profile, info = {}) {
   return { items, groups };
 }
 
-const slotLevel = (profile, g) => (['tech', 'cart4', 'ai'].includes(g.id) && !['cert'].includes(profile.programId) ? 400 : 300);
+// The subject every course of an elective list shares, so an open box can count toward "12 credits of SCOM courses".
+const BUSINESS = new Set(['ACCO', 'BANA', 'BTM', 'COMM', 'FINA', 'IBUS', 'MANA', 'MARK', 'SCOM']);
+const subject = (code) => code.split(' ')[0];
+function subjectOf(g) {
+  const all = new Set((g.from ?? []).map(subject));
+  return all.size === 1 ? [...all][0] : all.size && [...all].every((s) => BUSINESS.has(s)) ? 'business' : null;
+}
+const matches = (item, of) => { const s = item.code ? subject(item.code) : item.subject; return item.counts && (of === 'business' ? s === 'business' || BUSINESS.has(s) : s === of); };
+export const earnText = ({ n, of }) => (Array.isArray(of) ? `${n} of ${of.join(', ')}` : `${n} ${of === 'business' ? 'business credits' : `credits of ${of} courses`}`);
+// How much of a rule like "45 business credits" is met by the items `ok` accepts.
+export const earned = (items, rule, self, ok) => (Array.isArray(rule.of)
+  ? items.filter((i) => i.code && rule.of.includes(i.code) && ok(i)).length
+  : round(items.filter((i) => i.key !== self && i.status !== 'exempt' && matches(i, rule.of) && ok(i)).reduce((a, i) => a + i.cr, 0)));
+
+const slotLevel = (profile, g) => (!isJmsb(getProgram(profile.programId)) && (['tech', 'cart4', 'ai'].includes(g.id) && !['cert'].includes(profile.programId)) ? 400 : 300);
 function slotMin(profile, g) {
-  if (g.ecp || ['cert', 'cs-minor'].includes(profile.programId)) return 0;
+  if (g.ecp || isJmsb(getProgram(profile.programId)) || ['cert', 'cs-minor'].includes(profile.programId)) return 0;
   if (g.id === 'tech') return getProgram(profile.programId).credits === 120 ? 60 : 40;
   return { ai: 30, cselec: 30, cart3: 24, cart4: 48 }[g.id] ?? 0;
 }
@@ -141,6 +172,7 @@ function random(seed) {
 
 export function buildPlan(profile, info = {}) {
   const { items, groups } = requirements(profile, info);
+  const program = getProgram(profile.programId);
   const assumed = assumedCourses(profile);
   const have = new Set([...assumed, ...profile.done, ...profile.exempt]);
   const todo = items.filter((i) => i.status === 'plan');
@@ -149,21 +181,29 @@ export function buildPlan(profile, info = {}) {
   // Split each rule into "already met", "met by a course in the plan" and "nothing in the plan meets it".
   const missing = [];
   const link = (item, rule, kind) => rule.flatMap((options) => {
-    if (options.some((c) => have.has(c))) return [];
+    if (options.some((c) => have.has(c) || program?.waive?.includes(c))) return [];
     const inPlan = options.filter((c) => byCode.has(c) && c !== item.code);
-    if (!inPlan.length) { missing.push({ code: item.code, needs: options, kind }); return []; }
+    if (!inPlan.length) { if (item.code) missing.push({ code: item.code, needs: options, kind }); return []; }
     return [inPlan];
   });
   const pre = new Map(todo.map((i) => [i, link(i, i.pre, 'pre')]));
   const co = new Map(todo.map((i) => [i, link(i, i.co, 'co')]));
-  // Every required 200-level course comes before any 400-level course (calendar 71.10.4).
-  const early = todo.filter((i) => i.code && !i.chosen && i.level === 200 && i.counts);
+  // Rules such as "45 business credits first". One that the whole plan cannot meet is reported, not waited for.
+  const earn = new Map(todo.map((i) => [i, i.earn.filter((rule) => {
+    if (earned(items, rule, i.key, () => true) >= rule.n) return true;
+    missing.push({ code: i.code, needs: [earnText(rule)], kind: 'earn' });
+    return false;
+  })]));
+  // Every required 200-level course comes before any 400-level course (calendar 71.10.4, Gina Cody only).
+  const load = loadFor(program);
+  const early = isJmsb(program) ? [] : todo.filter((i) => i.code && !i.chosen && i.level === 200 && i.counts);
 
   const height = new Map();
   const users = new Map(todo.map((i) => [i, []]));
   for (const i of todo) {
     for (const o of pre.get(i)) for (const c of o.slice(0, 1)) users.get(byCode.get(c)).push([i, 1]);
     for (const o of co.get(i)) for (const c of o.slice(0, 1)) users.get(byCode.get(c)).push([i, 0.3]);
+    for (const rule of earn.get(i)) for (const x of todo) if (x !== i && (Array.isArray(rule.of) ? rule.of.includes(x.code) : matches(x, rule.of) && (rule.of !== 'business' || earned(items, rule, i.key, () => true) < rule.n + 9))) users.get(x).push([i, 1]);
   }
   const measure = (i, path = new Set()) => {
     if (height.has(i)) return height.get(i);
@@ -179,11 +219,11 @@ export function buildPlan(profile, info = {}) {
     // The missing CEGEP-level courses come first, as the school asks ("first year of study").
     if (i.group === 'ecp-core') height.set(i, height.get(i) + 60);
     else if (i.ecp && i.group !== 'ecp-outside') height.set(i, height.get(i) + 40);
-    if (i.group === 'letter') height.set(i, height.get(i) + 70);
+    if (i.group === 'letter' || (i.chosen && profile.letter.includes(i.code))) height.set(i, height.get(i) + 70);
     if (i.code) height.set(i, height.get(i) + (1 - Number(i.code.split(' ')[1].slice(0, 3)) / 1000) / 2);
   });
 
-  const cap = Math.min(profile.cap, 19);
+  const cap = Math.min(profile.cap, load.F);
   const needed = todo.reduce((a, i) => a + i.cr, 0);
   const already = items.filter((i) => i.status === 'done' && i.counts && !i.ecp).reduce((a, i) => a + i.cr, 0);
   // Where Concordia's own sequence puts each course. Extra first-year credits come a year earlier.
@@ -213,14 +253,14 @@ export function buildPlan(profile, info = {}) {
       for (const [i, cr] of carry[key] ?? []) { term.items.push({ item: i, cr, part: 2 }); term.cr += cr; }
       const capstone = () => term.items.some((x) => x.item.two);
       const limit = () => {
-        let l = season === 'S' ? (profile.summer === 'full' ? Math.min(cap, 14) : profile.summer === 'light' || t === 0 ? Math.min(cap, 6) : 8) : Math.min(soft, cap);
+        let l = season === 'S' ? (profile.summer === 'full' ? Math.min(cap, load.S) : profile.summer === 'light' || t === 0 ? Math.min(cap, 6) : 8) : Math.min(soft, cap);
         const c = term.items.filter((x) => x.item.two).reduce((a, x) => a + x.cr, 0);
         if (c) l = Math.min(l, CAPSTONE_LOAD + c);
-        return Math.min(l, FULL_LOAD[season]);
+        return Math.min(l, load[season]);
       };
       // A swap may go a little over the pace the student picked, never over the calendar limits.
       const pinned = (i) => profile.at?.[i.key] === key;
-      const hardLimit = () => (season === 'S' ? FULL_LOAD.S : Math.min(FULL_LOAD[season], ...term.items.filter((x) => x.item.two).slice(0, 1).map(() => CAPSTONE_LOAD + term.items.filter((x) => x.item.two).reduce((a, x) => a + x.cr, 0))));
+      const hardLimit = () => (season === 'S' ? load.S : Math.min(load[season], ...term.items.filter((x) => x.item.two).slice(0, 1).map(() => CAPSTONE_LOAD + term.items.filter((x) => x.item.two).reduce((a, x) => a + x.cr, 0))));
       const before = (c) => { const i = byCode.get(c); return placed.has(i) && placed.get(i) < t; };
       const start = credits;
       const ready = (i) => {
@@ -241,6 +281,7 @@ export function buildPlan(profile, info = {}) {
         if (i.two && (season !== 'F' || profile.skip.includes(nextTerm(key)))) return false;
         if (i.min && start < i.min) return false;
         if (i.level >= 400 && early.some((e) => !(placed.has(e) && placed.get(e) < t))) return false;
+        if (earn.get(i).some((rule) => earned(items, rule, i.key, (x) => x.status === 'done' || (placed.has(x) && placed.get(x) < t + (rule.by ? 1 : 0))) < rule.n)) return false;
         return pre.get(i).every((o) => o.some(before));
       };
       // Adds a course together with any corequisites it still needs, or nothing at all.
@@ -259,7 +300,21 @@ export function buildPlan(profile, info = {}) {
       if (!skipped) {
         for (const i of order) if (i.fixed === key && !placed.has(i)) add(i);
         for (const i of order) if (pinned(i) && !placed.has(i)) add(i);
-        for (let again = true; again;) { again = false; for (const i of order) if (!placed.has(i) && !i.fixed && add(i)) again = true; }
+        const fill = (most) => { for (let again = true; again;) { again = false; for (const i of order) if (!placed.has(i) && !i.fixed && (!i.slot || !i.pre.length || term.items.filter((x) => x.item.slot === i.slot).length < most) && add(i)) again = true; } };
+        // JMSB major electives are spread out: at most three in a term while something else fits.
+        if (isJmsb(program)) fill(3);
+        fill(Infinity);
+        // A single 1.5-credit course can leave a gap that no other course fits. Trade it for a full course.
+        if (isJmsb(program) && season !== 'S' && limit() - term.cr > 1.49 && limit() - term.cr < 1.51) for (const x of [...term.items].reverse()) {
+          if (x.cr !== 1.5 || x.part || x.item.fixed || pinned(x.item)) continue;
+          const others = term.items.filter((y) => y !== x);
+          if (others.some((y) => y.part !== 2 && co.get(y.item).some((o) => o.includes(x.item.code) && !o.some((c) => c !== x.item.code && placed.has(byCode.get(c)))))) continue;
+          const at = term.items.indexOf(x);
+          term.items.splice(at, 1); term.cr -= 1.5; placed.delete(x.item);
+          const swap = order.find((i) => i !== x.item && i.cr === 3 && !i.fixed && !placed.has(i) && add(i));
+          if (swap) break;
+          term.items.splice(at, 0, x); term.cr += 1.5; placed.set(x.item, t);
+        }
       }
       const now = term.items.filter((x) => x.part !== 2);
       for (const x of now) if (x.item.two) { (carry[nextTerm(key)] ??= []).push([x.item, x.item.cr / 2]); }
@@ -300,7 +355,7 @@ export function buildPlan(profile, info = {}) {
   const unique = missing.filter((m, n) => missing.findIndex((x) => x.code === m.code && x.needs.join() === m.needs.join()) === n);
   const doneCr = groups.filter((g) => g.counts !== false).reduce((a, g) => a + g.done, 0);
   return {
-    terms: best.terms, stuck: best.stuck, missing: unique, assumed, groups, items,
+    terms: best.terms, stuck: best.stuck, missing: unique, assumed, strict: !isJmsb(program), groups, items,
     official: compared.length ? { same: compared.length - moved.length, of: compared.length, moved } : null,
     needed: round(needed), total: round(creditsNeeded(profile)), done: round(doneCr),
     graduation: best.stuck.length || !best.terms.length ? null : best.terms[best.terms.length - 1].key,
