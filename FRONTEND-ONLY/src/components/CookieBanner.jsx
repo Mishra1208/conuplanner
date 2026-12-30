@@ -1,141 +1,33 @@
-"use client";
-import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import Link from "next/link";
-import { Inter as inter } from "@/fonts";
+'use client';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 
-
+/** Asks once whether visits may be counted. Nothing is counted before a yes. */
 export default function CookieBanner() {
-    const [isVisible, setIsVisible] = useState(false);
-    const [theme, setTheme] = useState('light');
-
+    const [open, setOpen] = useState(false);
     useEffect(() => {
-        // Read initial theme
-        const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
-        setTheme(currentTheme);
-
-        // Watch for theme changes
-        const observer = new MutationObserver((mutations) => {
-            mutations.forEach((mutation) => {
-                if (mutation.attributeName === 'data-theme') {
-                    setTheme(document.documentElement.getAttribute('data-theme'));
-                }
-            });
-        });
-
-        observer.observe(document.documentElement, { attributes: true });
-
-        // Check for consent
-        const consent = localStorage.getItem("conu_cookie_consent");
-        if (!consent) {
-            const timer = setTimeout(() => setIsVisible(true), 1500);
-            return () => {
-                clearTimeout(timer);
-                observer.disconnect();
-            };
-        }
-        return () => observer.disconnect();
+        let answer;
+        try { answer = localStorage.getItem('conu_cookie_consent'); } catch { return; }
+        if (answer) return;
+        const timer = setTimeout(() => setOpen(true), 1500);
+        return () => clearTimeout(timer);
     }, []);
-
-    const handleAccept = () => {
-        localStorage.setItem("conu_cookie_consent", "accepted");
-        window.dispatchEvent(new Event("conu_cookie_update"));
-        setIsVisible(false);
+    if (!open) return null;
+    const choose = (answer) => {
+        try { localStorage.setItem('conu_cookie_consent', answer); } catch { /* storage is off */ }
+        window.dispatchEvent(new Event('conu_cookie_update'));
+        setOpen(false);
     };
-
-    const handleDecline = () => {
-        localStorage.setItem("conu_cookie_consent", "declined");
-        window.dispatchEvent(new Event("conu_cookie_update"));
-        setIsVisible(false);
-    };
-
-    const isDark = theme === 'dark';
-
+    const button = 'min-h-11 flex-1 rounded-xl px-4 font-semibold transition-colors';
     return (
-        <AnimatePresence>
-            {isVisible && (
-                <motion.div
-                    initial={{ opacity: 0, y: 100, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 50, scale: 0.95 }}
-                    transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                    style={{
-                        position: 'fixed',
-                        bottom: 24,
-                        right: 24,
-                        zIndex: 9999,
-                        maxWidth: 400,
-                        width: 'calc(100% - 48px)',
-                    }}
-                    className={inter.className}
-                >
-                    <div style={{
-                        background: isDark ? 'rgba(10, 10, 10, 0.9)' : 'rgba(255, 255, 255, 0.85)',
-                        backdropFilter: 'blur(20px)',
-                        WebkitBackdropFilter: 'blur(20px)',
-                        borderRadius: 24,
-                        padding: 24,
-                        boxShadow: isDark
-                            ? '0 20px 50px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.1) inset'
-                            : '0 20px 40px rgba(0,0,0,0.1), 0 0 0 1px rgba(255,255,255,0.4) inset',
-                        border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.05)',
-                        transition: 'background 0.3s, border 0.3s'
-                    }}>
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, marginBottom: 16 }}>
-                            <div style={{ fontSize: 28 }}>🍪</div>
-                            <div>
-                                <h4 style={{ margin: '0 0 6px 0', fontSize: 16, fontWeight: 700, color: isDark ? '#fff' : '#111' }}>
-                                    Cookie Preferences
-                                </h4>
-                                <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: isDark ? '#94a3b8' : '#555' }}>
-                                    We use cookies to ensure you get the best experience and to keep your sessions secure. {" "}
-                                    <Link href="/pages/privacy" style={{ color: isDark ? '#f43f5e' : '#912338', textDecoration: 'underline' }}>
-                                        Read Policy
-                                    </Link>
-                                </p>
-                            </div>
-                        </div>
-
-                        <div style={{ display: 'flex', gap: 12 }}>
-                            <button
-                                onClick={handleDecline}
-                                style={{
-                                    flex: 1,
-                                    padding: '12px 0',
-                                    borderRadius: 14,
-                                    border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid #e5e5e5',
-                                    background: isDark ? 'rgba(255,255,255,0.03)' : 'transparent',
-                                    color: isDark ? '#d1d5db' : '#666',
-                                    fontSize: 14,
-                                    fontWeight: 600,
-                                    cursor: 'pointer',
-                                    transition: 'all 0.2s'
-                                }}
-                            >
-                                Decline
-                            </button>
-                            <button
-                                onClick={handleAccept}
-                                style={{
-                                    flex: 1,
-                                    padding: '12px 0',
-                                    borderRadius: 14,
-                                    border: 'none',
-                                    background: isDark ? '#f43f5e' : '#912338',
-                                    color: 'white',
-                                    fontSize: 14,
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    boxShadow: isDark ? '0 10px 25px rgba(244, 63, 94, 0.4)' : '0 4px 12px rgba(145, 35, 56, 0.25)',
-                                    transition: 'all 0.2s'
-                                }}
-                            >
-                                Accept All
-                            </button>
-                        </div>
-                    </div>
-                </motion.div>
-            )}
-        </AnimatePresence>
+        <section aria-label="Cookies" className="cookie-in fixed inset-x-4 bottom-4 z-[2147483647] rounded-2xl border border-slate-300 bg-white p-5 text-slate-900 shadow-lg shadow-black/10 dark:border-white/20 dark:bg-neutral-900 dark:text-white sm:left-auto sm:right-6 sm:w-96" style={{ fontFamily: 'var(--font-jakarta), sans-serif' }}>
+            <p className="text-lg font-extrabold tracking-tight">May we count your visit?</p>
+            <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">It shows us which pages students use. Everything works without it. <Link href="/pages/privacy" className="font-semibold text-burgundy underline underline-offset-4 dark:text-rose-300">Privacy</Link></p>
+            <div className="mt-4 flex gap-3">
+                <button type="button" onClick={() => choose('declined')} className={`${button} border border-slate-300 hover:bg-slate-100 dark:border-white/20 dark:hover:bg-white/10`}>No thanks</button>
+                <button type="button" onClick={() => choose('accepted')} className={`${button} bg-burgundy text-white hover:bg-[#7a1d2f]`}>Yes, count it</button>
+            </div>
+            <style>{'@media (prefers-reduced-motion: no-preference) { .cookie-in { animation: cookie-in 420ms cubic-bezier(.2,.9,.3,1.1); } } @keyframes cookie-in { from { opacity: 0; transform: translateY(40px); } }'}</style>
+        </section>
     );
 }

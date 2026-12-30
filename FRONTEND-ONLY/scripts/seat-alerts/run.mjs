@@ -7,6 +7,7 @@
 // The repo is public and so are these logs: never print emails or alert ids.
 import { fetchSeats } from '../../scraper/concordiaHttp.mjs';
 import { historyId, recordStatuses } from '../../src/lib/seatHistory.mjs';
+import { loadTerms } from '../../scraper/concordiaTerms.mjs';
 import { TERMS, isTermOpen } from '../../src/lib/terms.mjs';
 import { connect } from './firestore.mjs';
 import { buildEmail, decide, groupByCourse, isValidAlert } from './rules.mjs';
@@ -93,6 +94,7 @@ async function saveHistory(db, histories, courses) {
 
 async function main() {
     const resendKey = dryRun ? null : requireEnv('RESEND_API_KEY');
+    await loadTerms();
     const openTerms = TERMS.filter((t) => isTermOpen(t.code)).map((t) => t.code);
     if (openTerms.length === 0) return console.log('No term is open for adding courses. Nothing to check.');
 

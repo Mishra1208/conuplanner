@@ -6,9 +6,9 @@ import { canChoose, course } from './rules.mjs';
 
 const SEASON = { F: 'Fall', W: 'Winter', S: 'Summer' };
 const no = (why) => ({ ok: false, why });
-export const starts = (plan) => { const m = new Map(); for (const t of plan.terms) for (const x of t.items) if (x.part !== 2) m.set(x.item.key, t.key); return m; };
-const ends = (plan) => { const m = new Map(); for (const t of plan.terms) for (const x of t.items) if (x.part !== 1) m.set(x.item.key, t.key); return m; };
-const sum = (plan) => plan.terms.reduce((a, t) => a + t.cr, 0);
+export const starts = (plan) => { const m = new Map(); for (const t of plan.terms) for (const x of t.items) if (x.part !== 2 && !x.done) m.set(x.item.key, t.key); return m; };
+const ends = (plan) => { const m = new Map(); for (const t of plan.terms) for (const x of t.items) if (x.part !== 1 && !x.done) m.set(x.item.key, t.key); return m; };
+const sum = (plan) => plan.terms.reduce((a, t) => a + t.items.reduce((b, x) => b + (x.done ? 0 : x.cr), 0), 0);
 
 // Reads Concordia's own prerequisite sentence for courses outside our checked list.
 export function readPrerequisites(text = '') {
@@ -108,7 +108,7 @@ export function trySwap(profile, plan, oldCode, code, extra = {}) {
   // Keep everything up to and including this term where it is. Open boxes are renumbered in order.
   const at = {}, boxes = {};
   for (const t of plan.terms) if (termIndex(t.key) <= termIndex(term)) for (const x of t.items) {
-    if (x.part === 2 || x.item.key === oldCode || x.item.fixed) continue;
+    if (x.done || x.part === 2 || x.item.key === oldCode || x.item.fixed) continue;
     if (x.item.slot) { boxes[x.item.slot] = (boxes[x.item.slot] ?? 0) + 1; at[`${x.item.slot}#${boxes[x.item.slot]}`] = t.key; } else at[x.item.key] = t.key;
   }
   const added = box ? `${box}#${(boxes[box] ?? 0) + 1}` : code;
@@ -143,12 +143,12 @@ export function trySwap(profile, plan, oldCode, code, extra = {}) {
 
 // Why a course is tied to its term, in words a student can act on, or null when nothing obvious holds it.
 function tiedBy(plan, oldCode, term) {
-  const here = plan.terms.find((t) => t.key === term)?.items.filter((x) => x.item.code && x.part !== 2).map((x) => x.item.code) ?? [];
+  const here = plan.terms.find((t) => t.key === term)?.items.filter((x) => x.item.code && x.part !== 2 && !x.done).map((x) => x.item.code) ?? [];
   const first = starts(plan);
   const ready = (c) => plan.assumed.includes(c) || plan.items.some((i) => i.code === c && i.status !== 'plan') || (first.has(c) && termIndex(first.get(c)) <= termIndex(term));
   const needs = here.filter((c) => (course(c)?.q ?? []).some((o) => o.includes(oldCode) && !o.some((x) => x !== oldCode && ready(x))));
   if (needs.length) return `${needs.join(' and ')} in the same term ${needs.length > 1 ? 'have' : 'has'} to be taken with or after ${oldCode}. Swap ${needs.length > 1 ? 'those' : 'that'} first.`;
-  const last = plan.terms.filter((t) => t.items.length).at(-1);
+  const last = plan.terms.filter((t) => t.items.some((x) => !x.done)).at(-1);
   if (last?.key === term) return `${termName(term)} is the last term of your plan, so there is no later course to bring forward.`;
   return null;
 }
@@ -161,7 +161,7 @@ export function swapOptions(profile, plan, oldCode) {
   const taken = new Set(plan.items.filter((i) => i.code).map((i) => i.code));
   const boxes = plan.groups.filter((g) => plan.items.some((i) => i.slot === g.id && first.has(i.key) && termIndex(first.get(i.key)) > termIndex(term))).map((g) => ({ code: `box:${g.id}`, title: g.name, box: true }));
   const twin = twinOf(profile, oldCode);
-  const later = plan.terms.filter((t) => termIndex(t.key) > termIndex(term)).flatMap((t) => t.items.filter((x) => x.item.code && x.part !== 2).map((x) => ({ code: x.item.code, from: t.key })));
+  const later = plan.terms.filter((t) => termIndex(t.key) > termIndex(term)).flatMap((t) => t.items.filter((x) => x.item.code && x.part !== 2 && !x.done).map((x) => ({ code: x.item.code, from: t.key })));
   const lists = plan.groups.filter((g) => g.from && !g.req && (g.id === old?.group || plan.items.some((i) => i.slot === g.id)));
   const fresh = [...new Set(lists.flatMap((g) => g.from))].filter((c) => !taken.has(c)).map((code) => ({ code }));
   const rows = [...boxes, ...(twin ? [{ code: twin, twin: true }] : []), ...later, ...fresh.filter((r) => r.code !== twin)].filter((r) => r.code !== oldCode).map((r) => ({ ...r, title: r.title ?? course(r.code)?.t ?? profile.info?.[r.code]?.t ?? r.code, cr: course(r.code)?.c ?? profile.info?.[r.code]?.c ?? 3, ...trySwap(profile, plan, oldCode, r.code, { facts: profile.info?.[r.code] }) }));

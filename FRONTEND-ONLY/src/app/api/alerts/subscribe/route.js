@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { addSeatAlert } from '@/lib/firebase/firestore';
 import { isTermOpen, termLabel } from '@/lib/terms.mjs';
+import { ensureTerm } from '../../../../../scraper/concordiaTerms.mjs';
 import { isValidAlert } from '../../../../../scripts/seat-alerts/rules.mjs';
 
 export async function POST(req) {
@@ -24,6 +25,7 @@ export async function POST(req) {
             );
         }
 
+        await ensureTerm(term);
         if (!isTermOpen(term)) {
             return NextResponse.json(
                 { success: false, error: `The deadline to add ${termLabel(term)} courses has passed` },

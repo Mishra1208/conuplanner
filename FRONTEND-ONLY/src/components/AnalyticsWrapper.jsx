@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { Analytics } from "@vercel/analytics/next";
+import { GoogleAnalytics } from "@next/third-parties/google";
 
 export default function AnalyticsWrapper() {
     const [consent, setConsent] = useState(false);
@@ -26,6 +27,6 @@ export default function AnalyticsWrapper() {
         return () => window.removeEventListener("conu_cookie_update", checkConsent);
     }, []);
 
-    // Only render Analytics if consent is true
-    return consent ? <Analytics /> : null;
+    // Nothing is counted until the visitor says yes.
+    return consent ? <><Analytics /><GoogleAnalytics gaId="G-6N289RVZSJ" /></> : null;
 }

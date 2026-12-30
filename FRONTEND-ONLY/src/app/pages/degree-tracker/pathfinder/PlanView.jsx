@@ -5,9 +5,10 @@ import { FACULTIES } from '@/lib/pathfinder/faculties.mjs';
 import { secondLabel, secondOf } from '@/lib/pathfinder/jmsb.mjs';
 import { getProgram } from '@/lib/pathfinder/programs.mjs';
 import { termName } from '@/lib/pathfinder/planner.mjs';
-import { isMoved, moveOptions, resetMoves } from '@/lib/pathfinder/move.mjs';
+import { finish, isMoved, moveOptions, resetMoves } from '@/lib/pathfinder/move.mjs';
 import { addCourse } from '@/lib/pathfinder/profile.mjs';
 import { course } from '@/lib/pathfinder/rules.mjs';
+import Journey from './Journey';
 import { Button, KINDS, Note, kindOf, muted } from './ui';
 
 const slotName = (title) => title.replace(/(elective)s\b/i, '$1').replace('Credits to replace exempted courses', 'Replaces an exempted course');
@@ -18,24 +19,25 @@ const icon = `grid h-9 w-8 shrink-0 place-items-center rounded-lg text-slate-500
 
 // One course in a term: a soft tag with the code, then the title and credits.
 function CourseCard({ entry, kind, onOpen, onChoose, onSwap, onMove, onDrag }) {
-  const { item, cr, part } = entry;
+  const { item, cr, part, done } = entry;
   const look = KINDS[kind];
   const name = item.code ?? slotName(item.title);
   const transfer = item.code?.startsWith('XFER');
-  const drag = part === 2 ? {} : {
+  const drag = part === 2 || done ? {} : {
     draggable: true, onDragEnd: () => onDrag(null),
     onDragStart: (e) => { e.dataTransfer.setData('text/plain', item.key); e.dataTransfer.effectAllowed = 'move'; onDrag(item.key); },
   };
   return (
-    <li {...drag} className={`flex items-center transition-colors hover:bg-slate-50 dark:hover:bg-white/5 ${part === 2 ? '' : 'sm:cursor-grab sm:active:cursor-grabbing'}`}>
+    <li {...drag} className={`flex items-center transition-colors hover:bg-slate-50 dark:hover:bg-white/5 ${part === 2 || done ? '' : 'sm:cursor-grab sm:active:cursor-grabbing'}`}>
       <button type="button" onClick={() => (item.code ? onOpen(item.code) : onChoose(item.slot, { key: item.key, term: entry.term }))} className={`flex min-w-0 flex-1 items-center gap-3.5 py-3 pl-4 pr-1 text-left print:py-1.5 print:pl-2 ${ring}`}>
         <span className={`w-[5.25rem] shrink-0 rounded-md py-1.5 text-center text-[0.8125rem] font-bold tabular-nums print:border print:border-slate-300 print:bg-white print:py-0.5 print:text-slate-900 ${look.tag} ${item.code ? '' : 'border border-dashed border-current'}`}>{item.code ? (transfer ? 'Transfer' : item.code) : 'Choose'}</span>
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug">{item.code ? item.title : name}</span>
-          <span className={`mt-0.5 block text-[0.8125rem] ${muted}`}>{cr} credits{part > 0 && `, part ${part} of 2`}{item.fixed && ', extra'}</span>
+          <span className={`mt-0.5 block text-[0.8125rem] ${muted}`}>{cr} credits{part > 0 && `, part ${part} of 2`}{item.fixed && ', extra'}{done && ', done'}</span>
         </span>
       </button>
-      {part !== 2 && (
+      {done && <span className="mr-4 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-white print:hidden"><Check size={14} strokeWidth={3} aria-hidden /></span>}
+      {part !== 2 && !done && (
         <span className="flex shrink-0 items-center pr-1.5 print:hidden">
           <button type="button" onClick={() => onMove(item.key)} aria-label={`Move ${name}`} title="Move to another term" className={icon}><CalendarDays size={17} /></button>
           {item.code && !item.fixed && <button type="button" onClick={() => onSwap(item.code)} aria-label={`Swap ${item.code}`} title="Swap with another course" className={icon}><ArrowLeftRight size={16} /></button>}
@@ -45,7 +47,7 @@ function CourseCard({ entry, kind, onOpen, onChoose, onSwap, onMove, onDrag }) {
   );
 }
 
-function TermMenu({ name, onAdd, onSkip }) {
+function TermMenu({ name, unpicked, onFinish, onAdd, onSkip }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -62,6 +64,8 @@ function TermMenu({ name, onAdd, onSkip }) {
       <button type="button" aria-label={`Options for ${name}`} aria-expanded={open} onClick={() => setOpen(!open)} className={`grid h-9 w-9 place-items-center rounded-lg text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-white/10 ${ring}`}><MoreHorizontal size={18} /></button>
       {open && (
         <div className={`absolute right-0 top-full z-20 mt-1 w-52 rounded-xl border bg-white p-1 shadow-lg dark:bg-neutral-900 ${line}`}>
+          {onFinish && <button type="button" className={row} onClick={run(onFinish)}><Check size={16} />I finished this term</button>}
+          {unpicked > 0 && <p className={`border-b px-3 pb-2.5 pt-2 text-sm leading-snug ${muted} ${line}`}>Choose the {unpicked === 1 ? 'open course' : `${unpicked} open courses`} here to finish this term.</p>}
           <button type="button" className={row} onClick={run(onAdd)}><Plus size={16} />Add a course</button>
           <button type="button" className={row} onClick={run(onSkip)}><CalendarOff size={16} />Take this term off</button>
         </div>
@@ -86,8 +90,10 @@ export default function PlanView({ faculty, profile, plan, message, save, signed
   const second = secondOf(profile, program);
   const { papers, tips } = FACULTIES[faculty];
   const terms = plan.terms.filter((t) => t.items.length || t.skipped);
-  const percent = Math.min(100, Math.round((plan.done / plan.total) * 100));
-  const taken = plan.items.filter((i) => i.status !== 'plan');
+  const stops = terms.filter((t) => t.items.length).map((t) => ({ key: t.key, share: t.items.reduce((a, x) => a + (x.done ? x.cr : 0), 0) / t.cr }));
+  const togo = stops.filter((s) => s.share < 0.999).length;
+  const shown = new Set(plan.terms.flatMap((t) => t.items.filter((x) => x.done).map((x) => x.item.key)));
+  const taken = plan.items.filter((i) => i.status !== 'plan' && !shown.has(i.key));
   const skip = (key) => {
     const { [key]: moved, ...added } = profile.added;
     onChange({ ...profile, added, skip: [...profile.skip, key] }, null, `${termName(key)} is off.${moved ? ` ${moved.join(', ')} removed.` : ''}`);
@@ -103,29 +109,29 @@ export default function PlanView({ faculty, profile, plan, message, save, signed
 
   return (
     <div>
-      <section className="rounded-2xl bg-burgundy p-6 text-white sm:p-8 print:border print:border-slate-300 print:bg-white print:p-4 print:text-slate-900">
+      <section>
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight !text-inherit sm:text-4xl">{program.name}</h1>
-            <p className="mt-1 text-sm text-white/80 print:text-slate-600">{[program.degree, program.option, secondLabel(second), entry].filter(Boolean).join(', ')}</p>
+            <h1 className="text-balance text-4xl font-extrabold leading-[1.05] tracking-[-0.04em] sm:text-6xl print:text-3xl">{program.name}</h1>
+            <p className={`mt-2 text-base sm:text-lg ${muted}`}>{[program.degree, program.option, secondLabel(second), entry].filter(Boolean).join(', ')}</p>
           </div>
-          <div className="flex flex-wrap gap-2 print:hidden">
-            {[['Edit answers', Settings2, onEdit], ['Print', Printer, () => window.print()]].map(([label, Icon, run]) => (
-              <button key={label} type="button" onClick={run} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-white/10 px-3.5 text-sm font-semibold hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><Icon size={16} />{label}</button>
-            ))}
-            {signedIn && <button type="button" disabled={save.status === 'saving'} onClick={save.run} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-3.5 text-sm font-semibold text-burgundy hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60"><Save size={16} />{{ saving: 'Saving…', saved: 'Saved', failed: 'Try again' }[save.status] ?? 'Save'}</button>}
+          <div className="flex shrink-0 flex-wrap gap-2 print:hidden lg:pt-2">
+            <Button onClick={onEdit}><Settings2 size={16} aria-hidden />Edit answers</Button>
+            <Button onClick={() => window.print()}><Printer size={16} aria-hidden />Print</Button>
+            {signedIn && <Button look="primary" disabled={save.status === 'saving'} onClick={save.run}><Save size={16} aria-hidden />{{ saving: 'Saving…', saved: 'Saved', failed: 'Try again' }[save.status] ?? 'Save'}</Button>}
           </div>
         </div>
-        <div className="mt-8 flex flex-wrap items-end print:mt-3 justify-between gap-x-12 gap-y-6">
+        <div className="mt-10 flex flex-wrap items-end justify-between gap-x-10 gap-y-5 print:mt-3">
           <div>
-            <p className="text-sm text-white/80 print:text-slate-600">You finish in</p>
-            <p className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">{plan.graduation ? termName(plan.graduation) : plan.stuck.length ? 'Not possible yet' : 'All done'}</p>
+            <p className={`text-sm font-medium ${muted}`}>{togo ? `${togo} ${togo === 1 ? 'term' : 'terms'} to go` : 'Credits earned'}</p>
+            <p className="mt-1 text-2xl font-extrabold leading-tight tracking-tight tabular-nums sm:text-3xl">{plan.done}<span className={`text-lg font-semibold tracking-normal ${muted}`}> of {plan.total} credits</span></p>
           </div>
-          <div className="w-full sm:w-80">
-            <p className="flex justify-between text-sm"><span className="text-white/80 print:text-slate-600">{terms.filter((t) => t.items.length).length} terms to go</span><span className="font-semibold tabular-nums">{plan.done} of {plan.total} credits</span></p>
-            <div role="progressbar" aria-label="Credits earned" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/25 print:bg-slate-200"><div className="h-full rounded-full bg-white print:bg-slate-700" style={{ width: `${percent}%` }} /></div>
+          <div className="sm:text-right">
+            <p className={`text-sm font-medium ${muted}`}>{plan.graduation ? 'You finish in' : 'Your degree'}</p>
+            <p className="mt-1 text-3xl font-extrabold leading-tight tracking-[-0.03em] text-burgundy dark:text-[#e0687f] sm:text-4xl">{plan.graduation ? termName(plan.graduation) : plan.stuck.length ? 'Not possible yet' : 'All done'}</p>
           </div>
         </div>
+        <Journey done={plan.done} total={plan.total} stops={stops} />
       </section>
 
       <p className={`mt-4 text-sm leading-relaxed ${muted}`}>A planning helper, not an official Concordia document. It follows the 2026–27 calendar, so confirm with your advisor before you register.{' '}<button type="button" onClick={onReport} className="font-medium underline underline-offset-2 hover:text-slate-900 dark:hover:text-white print:hidden">Report a mistake</button></p>
@@ -167,16 +173,19 @@ export default function PlanView({ faculty, profile, plan, message, save, signed
                   const to = drag?.options.get(t.key);
                   const total = to?.ok ? to.credits : t.cr;
                   const open = t.items.filter((x) => !x.item.code);
+                  const left = t.items.filter((x) => !x.done && x.part !== 2);
+                  const isOver = t.items.length > 0 && t.items.every((x) => x.done);
+                  const canFinish = left.length > 0 && !open.length;
                   const chosen = Math.round(t.items.reduce((sum, x) => sum + (x.item.code ? x.cr : 0), 0) * 100) / 100;
                   const partial = open.length > 0 && !to?.ok;
-                  const over = t.key[4] !== 'S' && total > profile.cap + 0.001;
+                  const over = t.key[4] !== 'S' && total > profile.cap + 0.001 && !t.items.every((x) => x.done);
                   return (
-                    <li key={t.key} onDragOver={(e) => { if (to?.ok) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (to?.ok) onDrop(drag.key, to); setDrag(null); }}
-                      className={`rounded-xl border transition-[opacity,box-shadow] print:border-slate-300 ${line} ${to && !to.ok && !to.current ? 'opacity-40' : ''} ${to?.ok ? 'bg-emerald-100 ring-2 ring-emerald-600 dark:bg-emerald-500/15' : 'bg-white dark:bg-neutral-900'}`}>
+                    <li key={t.key} id={`term-${t.key}`} tabIndex={-1} onDragOver={(e) => { if (to?.ok) e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); if (to?.ok) onDrop(drag.key, to); setDrag(null); }}
+                      className={`scroll-mt-24 rounded-xl border outline-none transition-[opacity,box-shadow] focus-visible:ring-2 focus-visible:ring-burgundy print:border-slate-300 ${line} ${to && !to.ok && !to.current ? 'opacity-40' : ''} ${to?.ok ? 'bg-emerald-100 ring-2 ring-emerald-600 dark:bg-emerald-500/15' : 'bg-white dark:bg-neutral-900'}`}>
                       <div className={`flex min-h-[4.25rem] items-center gap-3 rounded-t-xl border-b bg-slate-50 py-2.5 pl-4 pr-2 dark:bg-white/5 print:min-h-0 print:bg-white print:py-1 print:pl-2 ${line}`}>
-                        <h3 className="min-w-0 flex-1 text-xl font-bold leading-tight tracking-tight">{termName(t.key)}{(t.skipped || to?.ok || over || partial) && <span className={`mt-0.5 block text-sm font-medium tracking-normal ${muted}`}>{t.skipped ? 'Off' : to?.ok ? 'After the move' : over ? `Planned above your ${profile.cap}` : `${open.length} to choose`}</span>}</h3>
+                        <h3 className="min-w-0 flex-1 text-xl font-bold leading-tight tracking-tight">{termName(t.key)}{(t.skipped || to?.ok || over || partial || isOver) && <span className={`mt-0.5 block text-sm font-medium tracking-normal ${muted}`}>{t.skipped ? 'Off' : to?.ok ? 'After the move' : isOver ? 'Finished' : over ? `Planned above your ${profile.cap}` : `${open.length} to choose`}</span>}</h3>
                         {!t.skipped && <p className={`shrink-0 text-right ${over ? 'text-amber-800 dark:text-amber-300' : ''}`}><span className="block whitespace-nowrap tabular-nums leading-tight"><span className="text-xl font-bold">{partial ? chosen : total}</span>{partial && <span className="text-sm font-medium"> of {total}</span>}</span><span className="block text-xs font-medium">{partial ? 'credits chosen' : 'credits'}</span></p>}
-                        {!t.skipped && <TermMenu name={termName(t.key)} onAdd={() => onAdd(t.key)} onSkip={() => skip(t.key)} />}
+                        {!t.skipped && <TermMenu name={termName(t.key)} unpicked={open.length} onFinish={canFinish ? () => onChange(finish(profile, plan, left.map((x) => x.item.code)), null, `${termName(t.key)} is done.`) : null} onAdd={() => onAdd(t.key)} onSkip={() => skip(t.key)} />}
                       </div>
                       {t.skipped
                         ? <div className="p-4"><p className={`text-sm ${muted}`}>Term off or work term.</p><Button className="mt-3 print:hidden" onClick={() => onChange({ ...profile, skip: profile.skip.filter((k) => k !== t.key) }, null, `${termName(t.key)} is back on.`)}>Turn back on</Button></div>

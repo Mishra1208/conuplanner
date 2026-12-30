@@ -52,12 +52,17 @@ export function removeCourse(profile, code) {
   const strip = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, without(v, code)]).filter(([, v]) => v.length));
   const { [code]: _, ...notBefore } = profile.notBefore;
   const { [code]: __, ...at } = profile.at ?? {};
-  return { ...profile, choices: strip(profile.choices), added: strip(profile.added), letter: without(profile.letter, code), done: without(profile.done, code), exempt: without(profile.exempt, code), notBefore, at };
+  const { [code]: ___, ...when } = profile.when ?? {};
+  return { ...profile, choices: strip(profile.choices), added: strip(profile.added), letter: without(profile.letter, code), done: without(profile.done, code), exempt: without(profile.exempt, code), notBefore, at, when };
 }
 
 export function setStatus(profile, code, status) {
+  const { [code]: term, ...when } = profile.when ?? {};
   return {
     ...profile,
+    when,
+    // A course that is not finished after all goes back to the term it was in.
+    at: term && status === 'plan' ? { ...profile.at, [code]: term } : profile.at,
     done: status === 'done' ? [...new Set([...profile.done, code])] : without(profile.done, code),
     exempt: status === 'exempt' ? [...new Set([...profile.exempt, code])] : without(profile.exempt, code),
   };

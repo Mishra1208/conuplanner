@@ -1,180 +1,77 @@
-"use client";
+import Link from 'next/link';
+import { ArrowRight, ChevronRight } from 'lucide-react';
+import counts from '@/data/courseCounts.json';
+import Tabs from './Tabs';
+import Team from './Team';
 
-import React from "react";
-import styles from "./about.module.css";
-import Profile from "@/components/Profile";
-import AnimatedBeamDemo from "@/components/widgets/AnimatedBeamDemo";
-import ClaraSection from "@/components/ClaraSection";
-import StatsTicker from "@/components/widgets/StatsTicker";
-import TiltCard from "@/components/widgets/TiltCard";
-import ConfettiButton from "@/components/widgets/ConfettiButton";
-import EngineeredSticky from "@/components/widgets/EngineeredSticky";
-import TeamSticky from "@/components/widgets/TeamSticky";
-import OriginScribble from "@/components/scribble/OriginScribble";
-import { motion, useScroll, useTransform } from "motion/react";
+const title = 'About us | ConU Planner';
+const description = 'ConU Planner is a free planning tool built by Concordia students. Meet the team and see where our facts come from.';
+const url = 'https://conuplanner.com/about';
 
-// Fancy display/body fonts (zero CLS, no <link> tags needed)
-import { Inter as body, Outfit as display } from "@/fonts";
-
-
-const fadeInUp = {
-  hidden: { opacity: 0, y: 30 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: "easeOut" } }
+export const metadata = {
+    title,
+    description,
+    openGraph: { title, description, url, siteName: 'ConU Planner', type: 'website' },
+    twitter: { card: 'summary', title, description },
+    alternates: { canonical: url },
 };
 
+const SOURCES = [
+    ['Courses', `Concordia’s public course data, ${counts.total.toLocaleString('en-CA')} courses in all.`, '/pages/courses'],
+    ['Open seats', 'Concordia’s own class schedule.', '/pages/seat-finder'],
+    ['Degree plans', 'The 2026-2027 undergraduate calendar, for Gina Cody and John Molson.', '/pages/degree-tracker'],
+    ['Past grades', 'Grade tables that students share. No names, no student IDs.', '/insights'],
+    ['Professors', 'Ratings from RateMyProfessors.', '/pages/professor-comparison'],
+];
+
 export default function AboutPage() {
-  const { scrollY } = useScroll();
-  const y1 = useTransform(scrollY, [0, 2000], [0, 400]);
-  const y2 = useTransform(scrollY, [0, 2000], [0, -300]);
-  const y3 = useTransform(scrollY, [0, 2000], [0, 200]);
+    const muted = 'text-slate-600 dark:text-slate-400';
+    const h2 = 'border-b-[3px] border-burgundy pb-4 text-3xl font-extrabold leading-tight tracking-[-0.03em] sm:text-4xl';
+    return (
+        <div className="about min-h-screen bg-white text-slate-900 dark:bg-black dark:text-white">
+            <style>{'.about, .about :is(h1, h2, h3) { font-family: var(--font-jakarta), sans-serif; }'}</style>
+            <div className="mx-auto max-w-6xl px-4 pb-28 pt-8 sm:px-6 sm:pt-14">
+                <header className="text-center">
+                    <h1 className="text-balance text-5xl font-extrabold leading-[1.02] tracking-[-0.045em] sm:text-8xl">Built by students, for <span className="text-burgundy dark:text-[#e0687f]">students.</span></h1>
+                    <p className={`mx-auto mt-5 max-w-xl text-balance text-lg leading-relaxed sm:text-xl ${muted}`}>ConU Planner is free, and 700+ Concordia students plan with it.</p>
+                </header>
+                <section aria-label="How it started" className="mx-auto mt-12 max-w-4xl"><Tabs /></section>
 
-  return (
-    <main className={`container mx-auto ${styles.page} ${body.className}`}>
+                <section className="mt-24">
+                    <h2 className={h2}>The team</h2>
+                    <Team />
+                </section>
 
-      {/* --- Parallax Background --- */}
-      <motion.div style={{ y: y1 }} className={`${styles.parallaxBlob} ${styles.blob1}`} />
-      <motion.div style={{ y: y2 }} className={`${styles.parallaxBlob} ${styles.blob2}`} />
-      <motion.div style={{ y: y3 }} className={`${styles.parallaxBlob} ${styles.blob3}`} />
+                <section className="mt-24">
+                    <h2 className={h2}>Where our facts come from</h2>
+                    <ul className="divide-y divide-slate-200 dark:divide-white/10">
+                        {SOURCES.map(([name, from, to]) => (
+                            <li key={name}>
+                                <Link href={to} className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 px-2 py-4 transition-colors hover:bg-slate-50 dark:hover:bg-white/5 sm:grid-cols-[12rem_minmax(0,1fr)_auto]">
+                                    <span className="text-lg font-bold">{name}</span>
+                                    <span className={`max-sm:col-start-1 max-sm:row-start-2 ${muted}`}>{from}</span>
+                                    <ChevronRight size={18} aria-hidden className="text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-burgundy dark:group-hover:text-rose-300" />
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                    <p className={`mt-5 max-w-[68ch] px-2 leading-relaxed ${muted}`}>We are not part of Concordia University. When our site and Concordia disagree, trust Concordia, and tell us.</p>
+                </section>
 
-      {/* --- Floating Glass Hero --- */}
-      <motion.section
-        className={styles.heroSection}
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
-        variants={fadeInUp}
-      >
-        <motion.div
-          className={styles.heroContent}
-          style={{
-            y: useTransform(scrollY, [0, 500], [0, 100]),
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            width: '100%',
-            maxWidth: '100vw',
-            textAlign: 'center'
-          }}
-        >
-          <p className={`${styles.kicker} ${display.className}`}>ConU Planner</p>
-          <h1 className={`${styles.title} ${display.className} ${styles.royalGradientText}`}>
-            Dream It. <br /> Plan It. Done.
-          </h1>
+                <section className="mt-24 grid items-center gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+                    <div>
+                        <h2 className="text-4xl font-extrabold leading-tight tracking-[-0.035em] sm:text-5xl">Meet <span className="text-burgundy dark:text-[#e0687f]">Clara.</span></h2>
+                        <p className={`mt-4 text-lg leading-relaxed ${muted}`}>Clara answers questions about courses and professors, and finds what students say about them on Reddit. She is the small robot in the corner of every page.</p>
+                    </div>
+                    {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+                    <video src="/videos/clara-demo.mp4" poster="/videos/humbnail.jpg" controls preload="none" playsInline aria-label="Clara answering a question" className="w-full rounded-3xl border border-slate-200 bg-slate-100 dark:border-white/15 dark:bg-neutral-900" />
+                </section>
 
-          <p className={styles.lead}>
-            Born from frustration, built for clarity. We're on a mission to simplify the academic journey for every Concordia student.
-          </p>
-
-          <ul className={styles.chips} aria-label="Sources we unify">
-            <li className={styles.chip}>Reddit Integration</li>
-            <li className={styles.chip}>RateMyProf Data</li>
-            <li className={styles.chip}>Course Catalog</li>
-            <li className={styles.chip}>GPA Forecaster</li>
-          </ul>
-        </motion.div>
-      </motion.section>
-
-      {/* --- Team Sticky Scroll --- */}
-      <TeamSticky />
-
-      {/* --- Vision & Mission --- */}
-      <section className={styles.section}>
-        <motion.div
-          className={styles.narrativeGrid}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-100px" }}
-        >
-          <motion.div
-            className={`${styles.narrativeCard} ${styles.glassNoise} ${styles.glint}`}
-            variants={fadeInUp}
-          >
-            <div className={styles.glintOverlay} />
-            <h2 className={`${styles.h2} ${display.className}`} style={{ textAlign: 'left', marginBottom: 20 }}>Our Vision</h2>
-            <p className={styles.bodyText}>
-              To become the definitive computational companion for students, transforming complex academic data into
-              intuitive, actionable insights that empower better decision-making.
-            </p>
-          </motion.div>
-
-          <motion.div
-            className={`${styles.narrativeCard} ${styles.glassNoise} ${styles.glint}`}
-            variants={fadeInUp}
-            transition={{ delay: 0.15 }}
-          >
-            <div className={styles.glintOverlay} />
-            <h2 className={`${styles.h2} ${display.className}`} style={{ textAlign: 'left', marginBottom: 20 }}>Our Mission</h2>
-            <p className={styles.bodyText}>
-              We bridge the gap between static university catalogs and the dynamic student experience by unifying
-              official requirements with peer wisdom and modern planning tools.
-            </p>
-          </motion.div>
-        </motion.div>
-      </section>
-
-      {/* --- Stats Ticker --- */}
-      <motion.div
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
-        variants={fadeInUp}
-        style={{ marginTop: 60 }}
-      >
-        <StatsTicker displayClass={display.className} />
-      </motion.div>
-
-      {/* --- Origin Story --- */}
-      <motion.section
-        className={styles.section}
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
-        variants={fadeInUp}
-        style={{ y: useTransform(scrollY, [600, 1800], [0, 80]), position: 'relative', overflow: 'visible' }}
-      >
-        <OriginScribble displayClass={display.className} />
-      </motion.section>
-
-      {/* --- Connection Beam --- */}
-      <motion.section
-        className={styles.section}
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
-        variants={fadeInUp}
-        style={{ marginTop: 40 }}
-      >
-        <p className={styles.bodyText} style={{ textAlign: 'center', marginBottom: 40, opacity: 0.8 }}>
-          The visualization below demonstrates how we bridge scattered data points into one fluid experience.
-        </p>
-        <AnimatedBeamDemo />
-      </motion.section>
-
-      {/* --- Engineered Sticky Scroll --- */}
-      <EngineeredSticky />
-
-      {/* --- Meet Clara --- */}
-      <motion.div
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
-        variants={fadeInUp}
-      >
-        <ClaraSection
-          styles={styles}
-          displayClass={display.className}
-          stacked={false}
-        />
-      </motion.div>
-
-      {/* --- Footer Contribution --- */}
-      <div style={{ textAlign: "center", marginTop: 120, marginBottom: 80 }}>
-        <p className={styles.lead} style={{ marginBottom: 24, fontSize: '1.2rem', fontWeight: 600 }}>
-          Want to contribute?
-        </p>
-        <ConfettiButton />
-      </div>
-
-    </main >
-  );
+                <Link href="/contact" className="group mt-24 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-3xl bg-burgundy px-6 py-8 text-white transition-colors hover:bg-[#7a1d2f] sm:px-10">
+                    <span className="max-w-xl"><span className="block text-2xl font-extrabold tracking-tight sm:text-3xl">Want to build this with us?</span><span className="mt-1.5 block leading-relaxed">Code, design, writing or testing: tell us what you like to do.</span></span>
+                    <span className="inline-flex min-h-12 items-center gap-2.5 rounded-xl bg-white px-5 font-bold text-burgundy">Write to us<ArrowRight size={18} aria-hidden className="transition-transform group-hover:translate-x-1" /></span>
+                </Link>
+            </div>
+        </div>
+    );
 }

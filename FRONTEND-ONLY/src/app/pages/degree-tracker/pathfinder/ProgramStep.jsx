@@ -7,10 +7,10 @@ import { Button, Choice, muted } from './ui';
 
 const AERO = PROGRAMS.filter((p) => p.id.startsWith('aero-'));
 
-export default function ProgramStep({ faculty, current, onPick }) {
+export default function ProgramStep({ faculty, current, openAero, onPick }) {
   const [aero, setAero] = useState(current.startsWith('aero-') ? current : '');
   const { title: heading, sections } = FACULTIES[faculty];
-  const [open, setOpen] = useState(!!aero);
+  const [open, setOpen] = useState(openAero || !!aero);
   return (
     <section>
       <h1 className="max-w-3xl text-4xl font-extrabold tracking-tight sm:text-5xl">{heading}</h1>

@@ -101,7 +101,7 @@ export async function saveDegreePlan(userId, faculty, planData) {
 }
 
 /**
- * Gets a user's degree plan from the cloud.
+ * Gets a user's degree plan from the cloud: null when there is none, undefined when it could not be read.
  */
 export async function getDegreePlan(userId, faculty) {
     try {
@@ -116,7 +116,7 @@ export async function getDegreePlan(userId, faculty) {
         }
     } catch (error) {
         console.error("Error getting degree plan:", error);
-        return null;
+        return undefined;
     }
 }
 

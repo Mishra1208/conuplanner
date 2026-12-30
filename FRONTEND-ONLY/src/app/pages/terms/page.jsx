@@ -1,134 +1,71 @@
-"use client";
-import React from "react";
-import Link from "next/link";
-import { Inter as body, SpaceGroteskBold as display } from "@/fonts";
-import { motion } from "framer-motion";
+import Link from 'next/link';
+import { Check, X } from 'lucide-react';
+import Policy from '@/components/Policy';
 
-import styles from "./terms.module.css";
+const title = 'Terms of service | ConU Planner';
+const description = 'The rules for using ConU Planner, a free and unofficial planning tool for Concordia students.';
+const url = 'https://conuplanner.com/pages/terms';
 
+export const metadata = {
+    title,
+    description,
+    openGraph: { title, description, url, siteName: 'ConU Planner', type: 'website' },
+    twitter: { card: 'summary', title, description },
+    alternates: { canonical: url },
+};
+
+const SHORT = [
+    ['Go ahead', ['Plan your own courses and degree', 'Share a page with a friend', 'Tell us when something is wrong', 'Check with Concordia before you register'], true],
+    ['Please don’t', ['Copy our data with bots', 'Sell or share course notes or exams', 'Use it to cheat', 'Pass a plan off as official advice'], false],
+];
+
+const SECTIONS = [
+    ['Agreeing to these terms', <p>By using ConU Planner, you agree to these terms. They are a binding agreement between you and the ConU Planner team. If you do not agree, please stop using the site.</p>],
+    ['This is not Concordia', <>
+        <p><strong>ConU Planner is an independent project made by students. It is not affiliated with, funded by or run by Concordia University.</strong></p>
+        <p>For degree audits, registration and academic advice, rely on the official student portal and your advisor. We are not liable for missed deadlines, a later graduation or schedule mistakes that come from relying on this tool.</p>
+    </>],
+    ['What you may do', <>
+        <p>You may use the site for your own academic planning. This permission is limited and not exclusive. You agree not to:</p>
+        <ul>
+            <li>use bots or scrapers to collect our data;</li>
+            <li>try to reverse-engineer our code, apart from the parts that are open source;</li>
+            <li>sell or hand out course notes, exams or other copyrighted course material;</li>
+            <li>use the site for cheating, or present an unofficial plan as advice from the university.</li>
+        </ul>
+        <p>Concordia’s Academic Code of Conduct applies to you here too. If someone uses the site to break it, we will cooperate with the university.</p>
+    </>],
+    ['Who owns what', <>
+        <p>The ConU Planner name, logo and design belong to its creators.</p>
+        <p>Course descriptions, credits and prerequisites belong to Concordia University. We show them for information.</p>
+    </>],
+    ['The browser extension', <p>ConU Planner Ultimate is provided “as is” and “as available”. You are responsible for using it within the university’s policies. We are not liable for lost data, schedule mistakes or malfunctions that happen while you use it.</p>],
+    ['Blocking', <p>We may block an account or an IP address, without notice, if it abuses our services, floods our server or tries to get at other people’s data.</p>],
+    ['Questions', <p>Write to us on the <Link href="/contact">contact page</Link>. How we handle your data is on the <Link href="/pages/privacy">privacy page</Link>.</p>],
+];
+
+/** A campus signpost, with one arm for each side of the short version. */
+const Signpost = () => (
+    <svg aria-hidden viewBox="0 0 220 260" strokeLinejoin="round" strokeLinecap="round" className="signpost mx-auto hidden h-64 lg:block">
+        <path d="M20 250h180" strokeWidth="4" className="stroke-slate-300 dark:stroke-neutral-700" />
+        <path d="M110 250V18" strokeWidth="9" className="stroke-slate-600 dark:stroke-neutral-500" />
+        <circle cx="110" cy="14" r="9" fill="#e0a422" />
+        <g className="sign"><path d="M126 42H34L10 66l24 24h92Z" fill="#2f8a5b" /><path d="M56 66l10 10 20-22" fill="none" stroke="#fff" strokeWidth="7" /></g>
+        <g className="sign sign-2"><path d="M94 112h92l24 24-24 24H94Z" fill="#912338" /><path d="M136 126l20 20M156 126l-20 20" stroke="#fff" strokeWidth="7" /></g>
+        <style>{`.sign { transform-origin: 110px 66px; } .sign-2 { transform-origin: 110px 136px; } @media (prefers-reduced-motion: no-preference) { .sign { animation: sign 1.6s cubic-bezier(.3,.8,.3,1) 300ms backwards; } .sign-2 { animation-delay: 480ms; } } @keyframes sign { 0% { transform: rotate(-16deg); } 35% { transform: rotate(10deg); } 60% { transform: rotate(-5deg); } 82% { transform: rotate(2deg); } }`}</style>
+    </svg>
+);
 
 export default function TermsPage() {
-    return (
-        <main className={`${body.className} ${styles.page}`}>
-
-            {/* --- HERO SECTION --- */}
-            <section className={styles.hero}>
-                {/* Abstract Pattern */}
-                <div className={styles.heroPattern} />
-
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6 }}
-                >
-                    <div className={styles.badge}>
-                        <span className={styles.badgeIcon}>⚖️</span> Legal Agreement
-                    </div>
-                    <h1 className={`${display.className} ${styles.heroTitle}`}>Terms of Service</h1>
-                    <p className={styles.heroDesc}>
-                        Guidelines for using ConU Planner responsibly and ethically.
-                    </p>
-                </motion.div>
-            </section>
-
-            {/* --- CONTENT CARD --- */}
-            <motion.div
-                initial={{ opacity: 0, y: 40 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2, duration: 0.6 }}
-                className={styles.card}
-            >
-                <div className={styles.cardHeader}>
-                    <span className={styles.cardDate}>Effective Date: January 2026</span>
-                    <span className={styles.cardBrand}>ConU Planner Legal</span>
-                </div>
-
-                <div className={`prose ${styles.prose}`}>
-
-                    <PolicySection title="1. Acceptance of Terms" icon="✍️">
-                        <p>
-                            By accessing ConU Planner, you agree to be bound by these Terms of Service. This is a binding legal agreement between you and the ConU Planner development team. If you do not agree to these terms, you must discontinue use immediately.
-                        </p>
-                    </PolicySection>
-
-                    <PolicySection title="2. Unofficial Tool Disclaimer" icon="📢">
-                        <p className={styles.disclaimerBox}>
-                            <strong>IMPORTANT:</strong> ConU Planner is an independent, student-led project. It is <strong>NOT</strong> affiliated with, funded by, or operated by Concordia University.
-                        </p>
-                        <p style={{ marginTop: 16 }}>
-                            For official degree audits, course registration, and academic advising, you strictly rely on the official student portal. We accept no liability for missed deadlines, graduation delays, or scheduling errors resulting from reliance on this tool.
-                        </p>
-                    </PolicySection>
-
-                    <PolicySection title="3. Acceptable Use Policy" icon="✅">
-                        <p>
-                            We grant you a limited, non-exclusive license to use this tool for personal academic planning. You explicitly agree NOT to:
-                        </p>
-                        <ul className={styles.list}>
-                            <li className={styles.listItem}>
-                                <span className={styles.itemIcon}>✖</span> Use automated scrapers or "bots" to harvest our data.
-                            </li>
-                            <li className={styles.listItem}>
-                                <span className={styles.itemIcon}>✖</span> Attempt to reverse-engineer our source code (aside from Open Source components).
-                            </li>
-                            <li className={styles.listItem}>
-                                <span className={styles.itemIcon}>✖</span> Use the platform to sell or distribute course notes/exams.
-                            </li>
-                        </ul>
-                    </PolicySection>
-
-                    <PolicySection title="4. Intellectual Property" icon="🧠">
-                        <p>
-                            The "ConU Planner" name, logo, and UI design are the intellectual property of the creators.
-                        </p>
-                        <p>
-                            <em>Course Data:</em> All underlying course descriptions, credits, and prerequisite structures remain the intellectual property of Concordia University and are fair-use mapped for informational purposes.
-                        </p>
-                    </PolicySection>
-
-                    <PolicySection title="5. Browser Extension" icon="🧩">
-                        <p>
-                            The ConU Planner Ultimate Browser Extension is provided "as is" and "as available". By installing and using the extension, you agree that:
-                        </p>
-                        <ul className={styles.list}>
-                            <li className={styles.listItem}>
-                                <span className={styles.itemIcon}>🔹</span> You are solely responsible for ensuring the extension is not used in violation of any university policies.
-                            </li>
-                            <li className={styles.listItem}>
-                                <span className={styles.itemIcon}>🔹</span> The developers are not liable for any data loss, scheduling errors, or system malfunctions that may occur during the use of the extension.
-                            </li>
-                        </ul>
-                    </PolicySection>
-
-                    <PolicySection title="6. Termination" icon="🛑">
-                        <p>
-                            We reserve the right to ban any user IP or account detected abusing the API, spamming the server, or attempting to compromise user data security, without prior notice.
-                        </p>
-                    </PolicySection>
-
-                </div>
-
-            </motion.div>
-
-            <div className={styles.backLink}>
-                <Link href="/">
-                    ← Return to Homepage
-                </Link>
-            </div>
-
-        </main>
-    );
-}
-
-// Helper Component for Sections
-function PolicySection({ title, children, icon }) {
-    return (
-        <div className={styles.policySection}>
-            <h3 className={`${display.className} ${styles.policyTitle}`}>
-                <span className={styles.iconBox}>{icon}</span>
-                {title}
-            </h3>
-            <div className={styles.policyContent}>{children}</div>
+    const [yes, no] = SHORT.map(([name, items, good]) => (
+        <div key={name}>
+            <h2 className="border-b-[3px] border-burgundy pb-3 text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">{name}</h2>
+            <ul className="divide-y divide-slate-200 dark:divide-white/10">{items.map((t) => <li key={t} className="flex items-start gap-3 py-3.5 font-semibold">{good ? <Check size={22} strokeWidth={3} aria-hidden className="mt-px shrink-0 text-emerald-700 dark:text-emerald-400" /> : <X size={22} strokeWidth={3} aria-hidden className="mt-px shrink-0 text-burgundy dark:text-[#e0687f]" />}{t}</li>)}</ul>
         </div>
-    )
+    ));
+    return (
+        <Policy heading={<>The house <span className="text-burgundy dark:text-[#e0687f]">rules.</span></>} intro="ConU Planner is free and unofficial. Use it to plan, and let Concordia have the last word." updated="January 2027" sections={SECTIONS}>
+            <section aria-label="The short version" className="mt-14 grid items-start gap-x-10 gap-y-12 md:grid-cols-2 lg:grid-cols-[1fr_13rem_1fr]">{yes}<Signpost />{no}</section>
+        </Policy>
+    );
 }
