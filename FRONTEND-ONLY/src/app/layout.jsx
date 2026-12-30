@@ -12,17 +12,16 @@ import PremiumNavbar from "@/components/PremiumNavbar";
 import ClerkThemeProvider from "@/components/ClerkThemeProvider";
 import CookieBanner from "@/components/CookieBanner";
 import AnalyticsWrapper from "@/components/AnalyticsWrapper";
-import { GoogleAnalytics } from '@next/third-parties/google';
 
 
 export const metadata = {
   title: "ConU Planner - Your Academic Weapon | Concordia Course Planning",
-  description: "The ultimate course planning tool for Concordia students. Search 7,900+ courses, build your schedule, calculate GPA, and find library seats. Used by 5,000+ students.",
+  description: "The ultimate course planning tool for Concordia students. Search 7,900+ courses, find open seats, plan every term, and calculate your GPA. Used by 700+ students.",
   keywords: "concordia university, course planner, concordia courses, gpa calculator, degree planning, concordia schedule, course catalog, seat finder, academic planning",
   authors: [{ name: "ConU Planner Team" }],
   openGraph: {
     title: "ConU Planner - Your Academic Weapon",
-    description: "Plan, track, and crush your Concordia degree. Search courses, build schedules, and calculate GPA in one premium tool.",
+    description: "Find open seats, plan every term of your degree, and calculate your GPA. Free for Concordia students.",
     url: "https://conuplanner.com",
     siteName: "ConU Planner",
     images: [{
@@ -37,7 +36,7 @@ export const metadata = {
   twitter: {
     card: "summary_large_image",
     title: "ConU Planner - Your Academic Weapon",
-    description: "The ultimate course planning tool for Concordia students. Used by 5,000+ students.",
+    description: "The ultimate course planning tool for Concordia students. Used by 700+ students.",
     images: ["/og-image.png"]
   },
   alternates: {
@@ -91,7 +90,6 @@ export default async function RootLayout({ children }) {
           <Footer />
           <ChatWidget />
           <AnalyticsWrapper />
-          <GoogleAnalytics gaId="G-6N289RVZSJ" />
         </body>
       </html>
     </ClerkThemeProvider>

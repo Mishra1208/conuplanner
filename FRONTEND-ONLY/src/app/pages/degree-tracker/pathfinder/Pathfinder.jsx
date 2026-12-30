@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useUser } from '@clerk/nextjs';
 import { ArrowLeft, Check } from 'lucide-react';
@@ -38,9 +38,23 @@ export default function Pathfinder({ faculty }) {
   const [saveStatus, setSaveStatus] = useState('idle');
   const [draft, setDraft] = useState(null);
 
+  const fromAccount = useRef(false); // asked for the plan saved to the account: it opens once it is here
+  const [aero, setAero] = useState(false); // asked for aerospace on the start page: its options open right away
   useEffect(() => {
-    try { setDraft(JSON.parse(localStorage.getItem(DRAFT))); } catch { /* no usable draft */ }
-  }, [DRAFT]);
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(DRAFT)); } catch { /* no usable draft */ }
+    setDraft(kept);
+    // The start page can ask for a program, or for the plan kept on this device. The address is cleaned, so that a refresh does not start over.
+    const asked = new URLSearchParams(window.location.search);
+    const id = asked.get('program');
+    if (asked.get('saved')) { fromAccount.current = true; window.history.replaceState(null, '', window.location.pathname); return; }
+    if (!id && !asked.get('continue')) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (id === 'aero' && !kept?.programId?.startsWith('aero-')) return setAero(true);
+    const own = kept && (!id || kept.programId === id || (id === 'aero' && kept.programId?.startsWith('aero-'))) && openSaved(kept, NEXT_FALL);
+    if (own) { setProfile(own.profile); setStep(own.old ? 'profile' : 'plan'); }
+    else if (id && FACULTIES[faculty].sections.some(([, ids]) => ids.includes(id))) { setProfile((now) => setProgram(now, id)); setStep('profile'); }
+  }, [DRAFT, faculty]);
   useEffect(() => {
     if (!profile.programId) return;
     try { localStorage.setItem(DRAFT, JSON.stringify(profile)); } catch { /* storage is off */ }
@@ -50,7 +64,13 @@ export default function Pathfinder({ faculty }) {
   useEffect(() => {
     if (!userId) return;
     let live = true;
-    getDegreePlan(userId, store).then((d) => live && setSaved(d));
+    getDegreePlan(userId, store).then((d) => {
+      if (!live) return;
+      setSaved(d ?? null);
+      const mine = fromAccount.current && d && openSaved(d, NEXT_FALL);
+      fromAccount.current = false;
+      if (mine) { setProfile(mine.profile); setHistory([]); setStep(mine.old ? 'profile' : 'plan'); setSaveStatus(mine.old ? 'idle' : 'saved'); }
+    });
     return () => { live = false; };
   }, [userId, store]);
 
@@ -126,7 +146,7 @@ export default function Pathfinder({ faculty }) {
           </div>
         )}
 
-        {step === 'program' && <ProgramStep faculty={faculty} current={profile.programId} onPick={(id) => { setProfile(setProgram(profile, id)); setHistory([]); go('profile'); }} />}
+        {step === 'program' && <ProgramStep key={String(aero)} faculty={faculty} openAero={aero} current={profile.programId} onPick={(id) => { setProfile(setProgram(profile, id)); setHistory([]); go('profile'); }} />}
         {step === 'profile' && program && <ProfileStep faculty={faculty} profile={profile} years={YEARS} onChange={change} onChoose={(group, done) => setDialog({ type: 'choose', group, done })} onBack={() => go('program')} onDone={() => go('plan')} />}
         {step === 'plan' && plan && (
           <PlanView faculty={faculty} profile={profile} plan={plan} message={message} signedIn={!!user} save={{ status: saveStatus, run: save }} onChange={change}

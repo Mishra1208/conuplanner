@@ -13,6 +13,7 @@
 //      with exact seat counts for full classes about twice a day, and every class's note about once a day
 import { readFileSync } from 'node:fs';
 import { fetchSeatsWithCounts, fetchSubject } from '../../scraper/concordiaHttp.mjs';
+import { loadTerms } from '../../scraper/concordiaTerms.mjs';
 import { recordStatuses } from '../../src/lib/seatHistory.mjs';
 import { RESERVED_COURSES, TEST_COURSES, addChange, applyInfo, applyValues, countsDue, dueFollowed, dueSearches, infoDue, logId, splitSearch, trackingId } from '../../src/lib/seatTracking.mjs';
 import { currentTerm, isTermOpen } from '../../src/lib/terms.mjs';
@@ -35,6 +36,7 @@ const budgetMs = Number(process.env.SWEEP_SECONDS ?? 240) * 1000;
 const COUNTS_EXTRA_MS = 2 * MINUTE; // Counts for the last subject may run over. GitHub stops the job at 9 minutes.
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+await loadTerms(); // so recording moves to a new term by itself
 const term = currentTerm().code;
 
 function note(log, text) {

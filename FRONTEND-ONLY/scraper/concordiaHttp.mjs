@@ -125,6 +125,9 @@ export function parseSections(html) {
     });
 }
 
+/** The empty search page, which lists Concordia's terms. */
+export const fetchSearchPage = (timeoutMs) => createSession(timeoutMs)();
+
 async function search(term, subject, number) {
     const request = createSession();
     const fields = {
@@ -142,25 +145,6 @@ async function search(term, subject, number) {
 export async function fetchSeats(term, subject, number) {
     const { html } = await search(term, subject, number);
     return parseSections(html);
-}
-
-/** Exact seat counts for one section. */
-export async function fetchSectionDetails(term, subject, number, classNbr) {
-    const { request, fields, html } = await search(term, subject, number);
-    const row = html.match(new RegExp(`<a\\b[^>]*\\sid="MTG_CLASS_NBR\\$(\\d+)"[^>]*>\\s*${escapeRe(String(classNbr))}\\s*</a>`));
-    if (!row) throw new Error(`Class ${classNbr} was not found for ${subject} ${number}`);
-
-    const detail = await request({ ...fields, ...hiddenFields(html), ICAction: `MTG_CLASSNAME$${row[1]}` });
-    const count = (name) => textById(detail, `SSR_CLS_DTL_WRK_${name}`);
-    if (!count('ENRL_CAP')) throw new Error(`Seat counts were not available for class ${classNbr}`);
-    return {
-        capacity: count('ENRL_CAP'),
-        waitlistCapacity: count('WAIT_CAP') || '0',
-        enrolled: count('ENRL_TOT') || '0',
-        waitlisted: count('WAIT_TOT') || '0',
-        available: count('AVAILABLE_SEATS') || '0',
-        prerequisites: 'See course description',
-    };
 }
 
 /** Exact numbers from a class's own page. */

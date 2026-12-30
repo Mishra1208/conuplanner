@@ -1,6 +1,6 @@
 // Moves a course or an open elective to another term, earlier or later, and refuses anything that breaks a rule.
 import { buildPlan, nextTerm, termIndex, termName } from './planner.mjs';
-import { addCourse, choose } from './profile.mjs';
+import { addCourse, choose, setStatus } from './profile.mjs';
 import { blocker, starts } from './swap.mjs';
 
 const SEASON = { F: 'Fall', W: 'Winter', S: 'Summer' };
@@ -12,6 +12,26 @@ export const resetMoves = (profile) => ({ ...profile, at: {}, hold: null, notBef
 // Everything stays where the student sees it now. A pin is "not before this term", so a course whose
 // prerequisite moves later can still follow it.
 const pins = (plan) => Object.fromEntries([...starts(plan)].filter(([key]) => !plan.items.find((i) => i.key === key)?.fixed));
+
+// Marks courses as finished in the term they stand in. They stay there, and nothing else in the plan moves.
+export function finish(profile, plan, codes) {
+  const first = starts(plan);
+  let next = profile;
+  for (const code of codes) {
+    const term = first.get(code);
+    next = setStatus(next, code, 'done');
+    const { [code]: _, ...at } = next.at ?? {};
+    if (term) next = { ...next, at, when: { ...next.when, [code]: term } };
+  }
+  const over = plan.terms.filter((t) => t.items.length && t.items.every((x) => x.done || codes.includes(x.item.code))).map((t) => t.key);
+  next = { ...next, past: [...new Set([...(profile.past ?? []), ...over])] };
+  const same = (a) => { const now = starts(a); return [...first].every(([key, term]) => codes.includes(key) || now.get(key) === term); };
+  if (same(buildPlan(next, next.info))) return next;
+  const at = pins(plan);
+  for (const code of codes) delete at[code];
+  const held = { ...next, at, hold: null };
+  return buildPlan(held, held.info).stuck.length > plan.stuck.length ? next : held;
+}
 
 // Everything that has to wait for this course, directly or through another one.
 function waitingFor(plan, item) {
@@ -104,7 +124,7 @@ export function moveOptions(profile, plan, key) {
 
 // What could trade places with this course without touching anything else.
 export function tradesFor(profile, plan, key, term) {
-  const here = plan.terms.find((t) => t.key === term)?.items.filter((x) => x.part !== 2 && !x.item.fixed) ?? [];
+  const here = plan.terms.find((t) => t.key === term)?.items.filter((x) => x.part !== 2 && !x.done && !x.item.fixed) ?? [];
   const seen = new Set();
   return here.map((x) => x.item).filter((i) => { const id = i.slot ?? i.key; if (seen.has(id)) return false; seen.add(id); return true; })
     .map((i) => ({ item: i, ...tryMove(profile, plan, key, term, i.key) })).filter((r) => r.ok && !r.also.length && r.delay <= 0);

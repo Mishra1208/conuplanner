@@ -35,14 +35,12 @@ graph TD
     end
 
     subgraph API_Layer [API Routes]
-        FE -- /api/smart-chat --> ChatAPI[Next.js Chat API]
+        FE -- /api/professors --> ProfAPI[Professor Ratings API]
         FE -- /api/verify --> VerifyAPI[Email Verification]
     end
 
     subgraph Backend_Services [Backend Services]
-        ChatAPI -- HTTP --> CommunityServer[ConU Community Server (Express)]
-        CommunityServer -- GraphQL --> RMP[RateMyProfessors API]
-        CommunityServer -- API --> Reddit[Reddit API]
+        ProfAPI -- GraphQL --> RMP[RateMyProfessors API]
     end
 
     subgraph Database_Layer [Data Persistence]
@@ -851,14 +849,13 @@ export default function DevDocs() {
                                     coordination="LIVE: Fetches data via Google Sheets Live Sync."
                                 />
 
-                                {/* API: Smart Chat */}
+                                {/* Clara */}
                                 <PageCard
-                                    title="API: Smart Chat"
-                                    route="/api/smart-chat"
-                                    file="src/app/api/smart-chat/route.js"
-                                    desc="The AI backend route for the ChatWidget."
-                                    coordination="ROUTER: Decisions -> If 'RMP' intent, call Community Server. If 'Course' intent, search local JSON. If 'Reddit', call Reddit API."
-                                    isApi
+                                    title="Clara, the chat guide"
+                                    route="Every page"
+                                    file="src/lib/clara/answer.mjs"
+                                    desc="Answers questions in the browser from the site's own data. No AI service."
+                                    coordination="understand.mjs reads the question, answer.mjs finds the answer, data.js loads the course files, seats, grades and ratings."
                                 />
 
                             </div>
@@ -1049,7 +1046,7 @@ export default function DevDocs() {
                                         </li>
                                         <li className="flex gap-3">
                                             <div className="w-6 h-6 rounded-full bg-pink-100 dark:bg-pink-900/50 flex items-center justify-center text-pink-600 dark:text-pink-400 font-bold text-xs">3</div>
-                                            <div><strong>ChatWidget</strong> is unique. It floats independently and calls <code className="bg-gray-100 dark:bg-white/10 px-1 rounded">/api/smart-chat</code> to get answers.</div>
+                                            <div><strong>ChatWidget</strong> is unique. It floats independently and gets its answers from <code className="bg-gray-100 dark:bg-white/10 px-1 rounded">src/lib/clara</code>.</div>
                                         </li>
                                     </ul>
                                 </div>

@@ -4,6 +4,8 @@ import { NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+const ROLES = ['Student', 'Alumni', 'Prospective Student'];
+
 export async function GET() {
     try {
         const auth = new google.auth.GoogleAuth({
@@ -40,7 +42,7 @@ export async function GET() {
                 role: row[1] || "Student",
                 text: row[2] || "",
                 rating: parseInt(row[3]) || 5,
-                date: row[4] || row[9] || new Date().toISOString(),
+                date: row[4] || row[9] || '',
                 isAnonymous: row[5] === 'TRUE' || row[10] === 'TRUE'
             })).reverse(); // Show newest first
 
@@ -55,10 +57,14 @@ export async function GET() {
 export async function POST(req) {
     try {
         const body = await req.json();
-        const { name, role, text, rating, isAnonymous } = body;
+        const text = String(body.text ?? '').trim().slice(0, 1000);
+        const name = String(body.name ?? '').trim().slice(0, 60);
+        const role = ROLES.includes(body.role) ? body.role : ROLES[0];
+        const rating = Number(body.rating);
+        const isAnonymous = body.isAnonymous === true;
 
-        if (!text || !rating) {
-            return NextResponse.json({ error: 'Review text and rating are required' }, { status: 400 });
+        if (!text || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+            return NextResponse.json({ error: 'Review text and a rating from 1 to 5 are required' }, { status: 400 });
         }
 
         const auth = new google.auth.GoogleAuth({
@@ -77,12 +83,12 @@ export async function POST(req) {
         await sheets.spreadsheets.values.append({
             spreadsheetId: process.env.GOOGLE_SHEET_ID,
             range: 'Sheet4!A:F',
-            valueInputOption: 'USER_ENTERED',
+            valueInputOption: 'RAW', // text stays text: a review can never run as a formula
             insertDataOption: 'INSERT_ROWS',
             requestBody: {
                 values: [[
                     displayName,
-                    role || "Student",
+                    role,
                     text,
                     rating,
                     new Date().toISOString(),

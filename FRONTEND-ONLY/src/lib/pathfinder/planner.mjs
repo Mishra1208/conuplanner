@@ -14,6 +14,7 @@ const EPS = 0.001;
 export const DEFAULT_PROFILE = {
   v: 2, programId: '', second: '', entry: 'regular', start: '', cap: 15, summer: 'needed',
   done: [], exempt: [], letter: [], choices: {}, notBefore: {}, at: {}, hold: null, alt: [], skip: [], added: {},
+  when: {}, past: [], // the term each course was finished in, and the terms that are over
 };
 
 export const termName = (key) => `${SEASON_NAME[key[4]]} ${key.slice(0, 4)}`;
@@ -176,6 +177,16 @@ export function buildPlan(profile, info = {}) {
   const assumed = assumedCourses(profile);
   const have = new Set([...assumed, ...profile.done, ...profile.exempt]);
   const todo = items.filter((i) => i.status === 'plan');
+  // Courses finished during the plan stay in their term, so it keeps its place and nothing moves up to replace them.
+  const finished = new Map();
+  for (const item of items) {
+    const term = profile.when?.[item.code];
+    if (item.status !== 'done' || !term || termIndex(term) < termIndex(profile.start)) continue;
+    const spots = item.two ? [[term, item.cr / 2, 1], [nextTerm(term), item.cr / 2, 2]] : [[term, item.cr, 0]];
+    if (spots.some(([key]) => profile.skip.includes(key))) continue;
+    for (const [key, cr, part] of spots) finished.set(key, [...(finished.get(key) ?? []), { item, cr, part, done: true }]);
+  }
+  const lastFinished = Math.max(0, ...[...finished.keys()].map(termIndex));
   const byCode = new Map(todo.filter((i) => i.code).map((i) => [i.code, i]));
 
   // Split each rule into "already met", "met by a course in the plan" and "nothing in the plan meets it".
@@ -246,10 +257,12 @@ export function buildPlan(profile, info = {}) {
     const terms = [];
     let key = profile.start, left = todo.length, credits = already, idle = 0;
     const carry = {};
-    for (let t = 0; t < 60 && left > 0 && idle < 5; t++, key = nextTerm(key)) {
+    for (let t = 0; t < 60 && ((left > 0 && idle < 5) || termIndex(key) <= lastFinished); t++, key = nextTerm(key)) {
       const season = key[4];
       const skipped = profile.skip.includes(key);
       const term = { key, items: [], cr: 0, skipped };
+      for (const x of finished.get(key) ?? []) { term.items.push(x); term.cr += x.cr; }
+      const over = finished.has(key) && profile.past?.includes(key);
       for (const [i, cr] of carry[key] ?? []) { term.items.push({ item: i, cr, part: 2 }); term.cr += cr; }
       const capstone = () => term.items.some((x) => x.item.two);
       const limit = () => {
@@ -266,6 +279,7 @@ export function buildPlan(profile, info = {}) {
       const ready = (i) => {
         if (placed.has(i)) return false;
         if (i.fixed) return i.fixed === key;
+        if (over && !pinned(i)) return false;
         const nb = profile.notBefore[i.key];
         if (nb && termIndex(key) < termIndex(nb)) return false;
         const at = profile.at?.[i.key];
@@ -306,9 +320,9 @@ export function buildPlan(profile, info = {}) {
         fill(Infinity);
         // A single 1.5-credit course can leave a gap that no other course fits. Trade it for a full course.
         if (isJmsb(program) && season !== 'S' && limit() - term.cr > 1.49 && limit() - term.cr < 1.51) for (const x of [...term.items].reverse()) {
-          if (x.cr !== 1.5 || x.part || x.item.fixed || pinned(x.item)) continue;
+          if (x.done || x.cr !== 1.5 || x.part || x.item.fixed || pinned(x.item)) continue;
           const others = term.items.filter((y) => y !== x);
-          if (others.some((y) => y.part !== 2 && co.get(y.item).some((o) => o.includes(x.item.code) && !o.some((c) => c !== x.item.code && placed.has(byCode.get(c)))))) continue;
+          if (others.some((y) => y.part !== 2 && !y.done && co.get(y.item).some((o) => o.includes(x.item.code) && !o.some((c) => c !== x.item.code && placed.has(byCode.get(c)))))) continue;
           const at = term.items.indexOf(x);
           term.items.splice(at, 1); term.cr -= 1.5; placed.delete(x.item);
           const swap = order.find((i) => i !== x.item && i.cr === 3 && !i.fixed && !placed.has(i) && add(i));
@@ -316,11 +330,11 @@ export function buildPlan(profile, info = {}) {
           term.items.splice(at, 0, x); term.cr += 1.5; placed.set(x.item, t);
         }
       }
-      const now = term.items.filter((x) => x.part !== 2);
+      const now = term.items.filter((x) => x.part !== 2 && !x.done);
       for (const x of now) if (x.item.two) { (carry[nextTerm(key)] ??= []).push([x.item, x.item.cr / 2]); }
-      credits += term.items.filter((x) => x.part !== 1 && x.item.counts && !x.item.ecp).reduce((a, x) => a + (x.part === 2 ? x.item.cr : x.cr), 0);
+      credits += term.items.filter((x) => !x.done && x.part !== 1 && x.item.counts && !x.item.ecp).reduce((a, x) => a + (x.part === 2 ? x.item.cr : x.cr), 0);
       left -= now.length;
-      idle = now.length || skipped || season === 'S' ? 0 : idle + 1;
+      idle = now.length || finished.has(key) || skipped || season === 'S' ? 0 : idle + 1;
       term.cr = round(term.cr);
       term.capstone = capstone();
       terms.push(term);
@@ -358,6 +372,6 @@ export function buildPlan(profile, info = {}) {
     terms: best.terms, stuck: best.stuck, missing: unique, assumed, strict: !isJmsb(program), groups, items,
     official: compared.length ? { same: compared.length - moved.length, of: compared.length, moved } : null,
     needed: round(needed), total: round(creditsNeeded(profile)), done: round(doneCr),
-    graduation: best.stuck.length || !best.terms.length ? null : best.terms[best.terms.length - 1].key,
+    graduation: best.stuck.length || !todo.length ? null : best.terms.findLast((t) => t.items.some((x) => !x.done)).key,
   };
 }

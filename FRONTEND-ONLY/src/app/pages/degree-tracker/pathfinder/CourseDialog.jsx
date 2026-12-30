@@ -2,6 +2,7 @@
 import { useMemo } from 'react';
 import { ArrowLeftRight, CalendarDays } from 'lucide-react';
 import { earnText, termName } from '@/lib/pathfinder/planner.mjs';
+import { finish } from '@/lib/pathfinder/move.mjs';
 import { removeCourse, setStatus } from '@/lib/pathfinder/profile.mjs';
 import { offered } from './ElectivePicker';
 import { Button, Dialog, Note, muted } from './ui';
@@ -30,12 +31,12 @@ export default function CourseDialog({ profile, plan, code, onChange, onMove, on
         {(item.chosen || item.group === 'letter') && <Button look="quiet" onClick={() => act(removeCourse(profile, code), `${transfer ? 'Transfer credits' : code} removed.`)}>Remove</Button>}
         {item.status === 'plan' ? <>
           <Button onClick={() => act(setStatus(profile, code, 'exempt'), `${code} marked exempt. Its credits must be replaced.`)}>Exempt, no credit</Button>
-          <Button look="primary" onClick={() => act(setStatus(profile, code, 'done'), `${code} marked as done.`)}>I have this course</Button>
+          <Button look="primary" onClick={() => act(finish(profile, plan, [code]), `${code} marked as done.`)}>I have this course</Button>
         </> : !transfer && <Button onClick={() => act(setStatus(profile, code, 'plan'), `${code} is back in your plan.`)}>I still have to take it</Button>}
       </>}>
       {!transfer && (
         <dl className="divide-y divide-slate-200 dark:divide-white/10">
-          <Row label="In your plan">{item.status === 'done' ? 'Already done' : item.status === 'exempt' ? 'Exempt, credits replaced' : term ? termName(term.key) + (item.two ? ' and the next term' : '') : 'Not placed yet'}</Row>
+          <Row label="In your plan">{item.status === 'done' ? (term ? `Done in ${termName(term.key)}` : 'Already done') : item.status === 'exempt' ? 'Exempt, credits replaced' : term ? termName(term.key) + (item.two ? ' and the next term' : '') : 'Not placed yet'}</Row>
           <Row label="Take first">{item.pre.length ? rule(item.pre) : 'Nothing listed'}</Row>
           {item.co.length > 0 && <Row label="Take before or at the same time">{rule(item.co)}</Row>}
           {item.min > 0 && <Row label="Credits needed first">{item.min} program credits</Row>}
