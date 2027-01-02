@@ -5,13 +5,13 @@
 </p>
 
 <p align="center">
-  <strong>The all-in-one academic planner, automated seat tracker, and grade intelligence platform trusted by 5,000+ Concordia University students.</strong>
+  <strong>The all-in-one academic planner, automated seat tracker, and grade intelligence platform trusted by 700+ Concordia University students.</strong>
 </p>
 
 <p align="center">
   <a href="https://www.conuplanner.com"><img src="https://img.shields.io/badge/Production%20Website-www.conuplanner.com-912338?style=for-the-badge&logo=vercel" alt="Live Site" /></a>
   <a href="https://chromewebstore.google.com/detail/conuplanner-ultimate/klkkheopnkioincbkkkoanbgaffenoic"><img src="https://img.shields.io/badge/Chrome%20Web%20Store-Extension-4285F4?style=for-the-badge&logo=googlechrome" alt="Chrome Extension" /></a>
-  <img src="https://img.shields.io/badge/Active%20Students-5,000+-green?style=for-the-badge&logo=users" alt="Active Users" />
+  <img src="https://img.shields.io/badge/Students-700+-green?style=for-the-badge&logo=users" alt="700+ students" />
   <img src="https://img.shields.io/badge/Stack-Next.js%2016%20%7C%20React%2019%20%7C%20TypeScript-blue?style=for-the-badge" alt="Tech Stack" />
 </p>
 
@@ -21,7 +21,7 @@
 
 **ConU Planner** was engineered to solve the fragmented, opaque, and stressful course registration experience at Concordia University. By combining **real-time enrollment scraping**, **crowdsourced historical grade analytics**, an **interactive prerequisite DAG (Directed Acyclic Graph) visualizer**, and an **intelligent drag-and-drop degree progression engine**, ConU Planner empowers thousands of students each semester to graduate on time and make data-driven academic decisions.
 
-* **5,000+ Active Student Users** across Engineering, Computer Science, Business, and Arts.
+* **700+ Student Users** across Engineering, Computer Science, Business, and Arts.
 * **10,000+ Automated Class Scrapes** executed every registration season.
 * **1,000+ Transactional Seat & Waitlist Alerts** delivered to student inboxes via Resend.
 * **Official Chrome Extension** published on the Chrome Web Store with hundreds of active installs.
@@ -187,7 +187,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to experie
 
 ## 📈 Impact, Metrics & Scalability
 
-* **User Base:** Adopted organically by **5,000+ university students** through word-of-mouth and university student forums.
+* **User Base:** Adopted organically by **700+ university students** through word-of-mouth and university student forums.
 * **Uptime & Reliability:** Maintained **99.9% uptime** during university registration spikes with sub-second response times on cached edge routes.
 * **Community-Centric:** Built with privacy at its core—no academic credentials or student passwords are ever stored.
 
